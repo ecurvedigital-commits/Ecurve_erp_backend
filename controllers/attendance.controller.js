@@ -1,49 +1,34 @@
 const Attendance = require("../models/attendance.model");
 
+const getISTDetails = (date = new Date()) => {
+  const timeZone = "Asia/Kolkata";
+
+  const time = date.toLocaleTimeString("en-US", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  });
+
+  const day = date.toLocaleDateString("en-US", { timeZone, weekday: "long" });
+  const month = date.toLocaleDateString("en-US", { timeZone, month: "long" });
+  const dateNum = Number(
+    date.toLocaleDateString("en-US", { timeZone, day: "numeric" }),
+  );
+  const year = Number(
+    date.toLocaleDateString("en-US", { timeZone, year: "numeric" }),
+  );
+  const fullDateString = `${day}, ${month} ${dateNum}, ${year}`;
+
+  return { time, day, date: dateNum, month, year, fullDateString };
+};
+
 const punchIn = async (req, res) => {
   try {
     const userId = req.user.userId || req.user._id || req.user.id;
     const now = new Date();
-
-    const year = now.getFullYear();
-    const date = now.getDate();
-
-    const monthNames = [
-      "January",
-      "February",
-      "March",
-      "April",
-      "May",
-      "June",
-      "July",
-      "August",
-      "September",
-      "October",
-      "November",
-      "December",
-    ];
-
-    const dayNames = [
-      "Sunday",
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-    ];
-
-    const month = monthNames[now.getMonth()];
-    const day = dayNames[now.getDay()];
-
-    const time = now.toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: true,
-    });
-
-    const fullDateString = `${day}, ${month} ${date}, ${year}`;
+    const { time, day, date, month, year, fullDateString } = getISTDetails(now);
 
     const alreadyPunchedIn = await Attendance.findOne({
       userId,
@@ -102,13 +87,7 @@ const punchOut = async (req, res) => {
     }
 
     const now = new Date();
-
-    const punchOutFormattedTime = now.toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: true,
-    });
+    const { time: punchOutFormattedTime } = getISTDetails(now);
 
     const diffInMs = now - new Date(attendance.punchInTime);
     const totalHours = (diffInMs / (1000 * 60 * 60)).toFixed(2);
@@ -137,25 +116,13 @@ const getTodayAttendance = async (req, res) => {
   try {
     const userId = req.user.userId || req.user._id || req.user.id;
     const now = new Date();
+    const { date, month, year } = getISTDetails(now);
 
     const attendance = await Attendance.findOne({
       userId,
-      date: now.getDate(),
-      month: [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-      ][now.getMonth()],
-      year: now.getFullYear(),
+      date,
+      month,
+      year,
     });
 
     res.status(200).json({
