@@ -1,20 +1,22 @@
 const express = require("express");
 const {
-  assignTask,
-  getAllTasks,
-  getTrainerTasks,
+  getTrainerDashboard,
+  getTrainerProfile,
+  getTrainerProjects,
+  getTrainerDailyTasks,
   updateTaskStatus,
-} = require("../controllers/task.controller");
+} = require("../controllers/trainer.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 
 const router = express.Router();
 
-router.use(authMiddleware);
+router.use(authMiddleware, authorizeRoles("trainer", "admin"));
 
-router.post("/assign", authorizeRoles("admin", "hr"), assignTask);
-router.get("/all", authorizeRoles("admin", "hr"), getAllTasks);
-router.get("/my-tasks", authorizeRoles("trainer"), getTrainerTasks);
-router.put("/update-status/:taskId", updateTaskStatus);
+router.get("/dashboard", getTrainerDashboard);
+router.get("/profile", getTrainerProfile);
+router.get("/projects", getTrainerProjects);
+router.get("/tasks", getTrainerDailyTasks);
+router.patch("/tasks/:taskId/status", updateTaskStatus);
 
 module.exports = router;
