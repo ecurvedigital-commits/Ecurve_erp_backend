@@ -2,7 +2,7 @@ const Attendance = require("../models/attendance.model");
 
 const punchIn = async (req, res) => {
   try {
-    const userId = req.user.userId;
+    const userId = req.user.userId || req.user._id || req.user.id;
     const now = new Date();
 
     const year = now.getFullYear();
@@ -45,20 +45,11 @@ const punchIn = async (req, res) => {
 
     const fullDateString = `${day}, ${month} ${date}, ${year}`;
 
-    const startOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    );
-    const endOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + 1,
-    );
-
     const alreadyPunchedIn = await Attendance.findOne({
       userId,
-      punchInTime: { $gte: startOfDay, $lt: endOfDay },
+      date,
+      month,
+      year,
     });
 
     if (alreadyPunchedIn) {
@@ -96,38 +87,21 @@ const punchIn = async (req, res) => {
 
 const punchOut = async (req, res) => {
   try {
-    const userId = req.user.userId;
-    const now = new Date();
-
-    const startOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    );
-    const endOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + 1,
-    );
+    const userId = req.user.userId || req.user._id || req.user.id;
 
     const attendance = await Attendance.findOne({
       userId,
-      punchInTime: { $gte: startOfDay, $lt: endOfDay },
-    });
+      status: "punched-in",
+    }).sort({ createdAt: -1 });
 
     if (!attendance) {
       return res.status(400).json({
         success: false,
-        message: "No punch in found for today",
+        message: "No active punch in found to punch out",
       });
     }
 
-    if (attendance.punchOutTime) {
-      return res.status(400).json({
-        success: false,
-        message: "You have already punched out for today",
-      });
-    }
+    const now = new Date();
 
     const punchOutFormattedTime = now.toLocaleTimeString("en-US", {
       hour: "2-digit",
@@ -161,23 +135,27 @@ const punchOut = async (req, res) => {
 
 const getTodayAttendance = async (req, res) => {
   try {
-    const userId = req.user.userId;
+    const userId = req.user.userId || req.user._id || req.user.id;
     const now = new Date();
-
-    const startOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    );
-    const endOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + 1,
-    );
 
     const attendance = await Attendance.findOne({
       userId,
-      punchInTime: { $gte: startOfDay, $lt: endOfDay },
+      date: now.getDate(),
+      month: [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+      ][now.getMonth()],
+      year: now.getFullYear(),
     });
 
     res.status(200).json({
