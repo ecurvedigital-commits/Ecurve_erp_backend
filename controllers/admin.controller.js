@@ -7,7 +7,7 @@ const Salary = require("../models/salary");
 const Attendance = require("../models/attendance.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
-const loginAdmin = async (req, res) => {
+const loginStaffRole = async (req, res, expectedRole) => {
   try {
     const { email, password } = req.body || {};
 
@@ -22,7 +22,7 @@ const loginAdmin = async (req, res) => {
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: "Invalid credentials",
+        message: "Invalid email or password",
       });
     }
 
@@ -30,14 +30,14 @@ const loginAdmin = async (req, res) => {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: "Invalid credentials",
+        message: "Invalid email or password",
       });
     }
 
-    if (user.role !== "admin") {
+    if (user.role !== expectedRole) {
       return res.status(403).json({
         success: false,
-        message: "Access denied. Only admins can login",
+        message: `Access denied. Only ${expectedRole.toUpperCase()} can login here`,
       });
     }
 
@@ -49,13 +49,17 @@ const loginAdmin = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: "Login successful",
+      message: `${expectedRole.toUpperCase()} login successful`,
       token,
       user: {
         id: user._id,
         name: user.name,
         email: user.email,
         role: user.role,
+        phone: user.phone,
+        designation: user.designation,
+        department: user.department,
+        profilePhoto: user.profilePhoto,
       },
     });
   } catch (error) {
@@ -65,6 +69,11 @@ const loginAdmin = async (req, res) => {
     });
   }
 };
+
+const loginAdmin = (req, res) => loginStaffRole(req, res, "admin");
+const loginHr = (req, res) => loginStaffRole(req, res, "hr");
+const loginTrainer = (req, res) => loginStaffRole(req, res, "trainer");
+const loginEmployee = (req, res) => loginStaffRole(req, res, "employee");
 
 const createStaffUser = async (req, res, role) => {
   try {
@@ -442,6 +451,9 @@ const adjustStaffSalary = async (req, res) => {
 
 module.exports = {
   loginAdmin,
+  loginHr,
+  loginTrainer,
+  loginEmployee,
   createAdmin,
   createEmployee,
   createHr,

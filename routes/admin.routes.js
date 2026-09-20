@@ -1,6 +1,9 @@
 const express = require("express");
 const {
   loginAdmin,
+  loginHr,
+  loginTrainer,
+  loginEmployee,
   createAdmin,
   createEmployee,
   createHr,
@@ -21,6 +24,9 @@ const router = express.Router();
 
 router.post("/login", upload.none(), loginAdmin);
 router.post("/register", upload.single("profilePhoto"), createAdmin);
+router.post("/hr/login", upload.none(), loginHr);
+router.post("/trainer/login", upload.none(), loginTrainer);
+router.post("/employee/login", upload.none(), loginEmployee);
 
 router.use(authMiddleware, authorizeRoles("admin"));
 
