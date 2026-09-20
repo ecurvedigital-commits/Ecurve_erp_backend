@@ -6,6 +6,7 @@ const adminRoutes = require("./routes/admin.routes");
 const hrRoutes = require("./routes/hr.routes");
 const trainerRoutes = require("./routes/trainer.routes");
 const employeeRoutes = require("./routes/employee.routes");
+const attendanceRoutes = require("./routes/attendance.routes");
 
 const app = express();
 
@@ -18,6 +19,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/hr", hrRoutes);
 app.use("/api/trainer", trainerRoutes);
 app.use("/api/employee", employeeRoutes);
+app.use("/api/attendance", attendanceRoutes);
 
 app.get("/", (req, res) => {
   res.json({

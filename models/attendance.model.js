@@ -2,38 +2,46 @@ const mongoose = require("mongoose");
 
 const attendanceSchema = new mongoose.Schema(
   {
-    user: {
+    userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
     },
-    date: {
+    punchInTime: {
+      type: Date,
+      required: true,
+    },
+    time: {
       type: String,
       required: true,
     },
-    punchIn: {
-      type: Date,
+    day: {
+      type: String,
       required: true,
     },
-    punchOut: {
-      type: Date,
-      default: null,
-    },
-    totalHours: {
+    date: {
       type: Number,
-      default: 0,
+      required: true,
+    },
+    month: {
+      type: String,
+      required: true,
+    },
+    year: {
+      type: Number,
+      required: true,
+    },
+    fullDateString: {
+      type: String,
+      required: true,
     },
     status: {
       type: String,
-      enum: ["Present", "Half-day", "Incomplete"],
-      default: "Incomplete",
+      enum: ["punched-in", "punched-out", "present"],
+      default: "punched-in",
     },
   },
-  {
-    timestamps: true,
-  },
+  { timestamps: true },
 );
-
-attendanceSchema.index({ user: 1, date: 1 }, { unique: true });
 
 module.exports = mongoose.model("Attendance", attendanceSchema);
