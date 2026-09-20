@@ -1,0 +1,29 @@
+const express = require("express");
+const {
+  loginAdmin,
+  createAdmin,
+  createEmployee,
+  createHr,
+  createTrainer,
+  getAllUsers,
+  getAdminDashboard,
+} = require("../controllers/admin.controller");
+const { upload } = require("../config/cloudinary");
+const authMiddleware = require("../middleware/auth.middleware");
+const authorizeRoles = require("../middleware/role.middleware");
+
+const router = express.Router();
+
+router.post("/login", upload.none(), loginAdmin);
+router.post("/register", upload.single("profilePhoto"), createAdmin);
+
+router.use(authMiddleware, authorizeRoles("admin"));
+
+router.post("/create-admin", upload.single("profilePhoto"), createAdmin);
+router.post("/create-employee", upload.single("profilePhoto"), createEmployee);
+router.post("/create-hr", upload.single("profilePhoto"), createHr);
+router.post("/create-trainer", upload.single("profilePhoto"), createTrainer);
+router.get("/users", getAllUsers);
+router.get("/dashboard", getAdminDashboard);
+
+module.exports = router;
