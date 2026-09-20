@@ -10,6 +10,8 @@ const {
   getAllTrainers,
   assignProjectToTrainer,
   getAllProjects,
+  getStaffAttendanceReview,
+  adjustStaffSalary,
 } = require("../controllers/admin.controller");
 const { upload } = require("../config/cloudinary");
 const authMiddleware = require("../middleware/auth.middleware");
@@ -36,5 +38,8 @@ router.post(
   assignProjectToTrainer,
 );
 router.get("/projects", getAllProjects);
+
+router.get("/staff-review/:userId", getStaffAttendanceReview);
+router.put("/adjust-salary/:userId", adjustStaffSalary);
 
 module.exports = router;

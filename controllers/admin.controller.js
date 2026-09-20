@@ -1,7 +1,10 @@
+const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/user.model");
 const Project = require("../models/project.model");
+const Salary = require("../models/salary");
+const Attendance = require("../models/attendance.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
 const loginAdmin = async (req, res) => {
@@ -156,17 +159,61 @@ const getAllUsers = async (req, res) => {
 const getAdminDashboard = async (req, res) => {
   try {
     const admin = await User.findById(req.user.userId).select("-password");
-    const counts = {
-      employees: await User.countDocuments({ role: "employee" }),
-      hrs: await User.countDocuments({ role: "hr" }),
-      trainers: await User.countDocuments({ role: "trainer" }),
-      projects: await Project.countDocuments(),
+
+    const [totalHrs, totalTrainers, totalEmployees, totalProjects] =
+      await Promise.all([
+        User.countDocuments({ role: "hr" }),
+        User.countDocuments({ role: "trainer" }),
+        User.countDocuments({ role: "employee" }),
+        Project.countDocuments(),
+      ]);
+
+    const departmentsConfig = [
+      { name: "Software Engineering", efficiency: 85 },
+      { name: "UI / UX Design", efficiency: 92 },
+      { name: "Quality Assurance", efficiency: 74 },
+      { name: "DevOps & Cloud", efficiency: 68 },
+    ];
+
+    const departmentOverview = await Promise.all(
+      departmentsConfig.map(async (dept) => {
+        const staffCount = await User.countDocuments({
+          department: new RegExp(dept.name, "i"),
+        });
+
+        return {
+          name: dept.name,
+          staffCount: staffCount,
+          displayText: `${dept.name} (${staffCount} staff)`,
+          efficiency: `${dept.efficiency}%`,
+          efficiencyNumber: dept.efficiency,
+        };
+      }),
+    );
+
+    const isDbConnected = mongoose.connection.readyState === 1;
+    const totalUsers = totalHrs + totalTrainers + totalEmployees;
+
+    const systemActivity = {
+      serverStatus: "Online",
+      database: isDbConnected ? "Connected" : "Disconnected",
+      activeSessions: `${totalUsers} Users`,
     };
 
     res.status(200).json({
       success: true,
-      profile: admin,
-      counts,
+      message: "Admin dashboard data fetched successfully",
+      data: {
+        adminProfile: admin,
+        stats: {
+          totalHrs,
+          totalTrainers,
+          totalEmployees,
+          totalProjects,
+        },
+        departmentOverview,
+        systemActivity,
+      },
     });
   } catch (error) {
     res.status(500).json({
@@ -268,6 +315,131 @@ const getAllProjects = async (req, res) => {
   }
 };
 
+const getStaffAttendanceReview = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const now = new Date();
+    const currentMonth = now.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      month: "long",
+    });
+    const currentYear = parseInt(
+      now.toLocaleDateString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+      }),
+      10,
+    );
+
+    const targetMonth = req.query.month || currentMonth;
+    const targetYear = parseInt(req.query.year || currentYear, 10);
+
+    const staff = await User.findById(userId).select("-password");
+    if (!staff) {
+      return res.status(404).json({
+        success: false,
+        message: "Staff member not found",
+      });
+    }
+
+    const salaryRecord = await Salary.findOne({ userId });
+    const currentSalary = salaryRecord ? salaryRecord.amount : 0;
+
+    const daysPresent = await Attendance.countDocuments({
+      userId,
+      month: targetMonth,
+      year: targetYear,
+    });
+
+    const totalWorkingDays = 26;
+    const approvedLeaves = Math.max(0, totalWorkingDays - daysPresent);
+    const attendanceRatio = Math.round((daysPresent / totalWorkingDays) * 100);
+
+    res.status(200).json({
+      success: true,
+      message: "Staff attendance summary fetched successfully",
+      data: {
+        staff: {
+          id: staff._id,
+          name: staff.name,
+          email: staff.email,
+          role: staff.role,
+          department: staff.department,
+          designation: staff.designation,
+          currentSalary: currentSalary,
+          currentSalaryFormatted: `₹${currentSalary.toLocaleString("en-IN")}`,
+          profilePhoto: staff.profilePhoto,
+        },
+        monthlyAttendanceSummary: {
+          month: targetMonth,
+          year: targetYear,
+          daysPresentText: `${daysPresent} / ${totalWorkingDays} Days`,
+          daysPresentCount: daysPresent,
+          totalWorkingDays: totalWorkingDays,
+          approvedLeavesText: `${approvedLeaves} Days`,
+          approvedLeavesCount: approvedLeaves,
+          attendanceRatio: `${attendanceRatio}%`,
+          attendanceRatioNumber: attendanceRatio,
+        },
+      },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const adjustStaffSalary = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { salary } = req.body;
+
+    if (salary === undefined || salary === null || isNaN(salary)) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid salary amount is required",
+      });
+    }
+
+    const staff = await User.findById(userId).select("-password");
+    if (!staff) {
+      return res.status(404).json({
+        success: false,
+        message: "Staff member not found",
+      });
+    }
+
+    const updatedSalaryRecord = await Salary.findOneAndUpdate(
+      { userId },
+      {
+        amount: Number(salary),
+        updatedBy: req.user.userId,
+      },
+      { new: true, upsert: true },
+    );
+
+    res.status(200).json({
+      success: true,
+      message: `Salary for ${staff.name} updated to ₹${Number(salary).toLocaleString("en-IN")} successfully`,
+      data: {
+        userId: staff._id,
+        name: staff.name,
+        email: staff.email,
+        updatedSalary: updatedSalaryRecord.amount,
+        updatedSalaryFormatted: `₹${updatedSalaryRecord.amount.toLocaleString("en-IN")}`,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   loginAdmin,
   createAdmin,
@@ -279,4 +451,6 @@ module.exports = {
   getAllTrainers,
   assignProjectToTrainer,
   getAllProjects,
+  getStaffAttendanceReview,
+  adjustStaffSalary,
 };
