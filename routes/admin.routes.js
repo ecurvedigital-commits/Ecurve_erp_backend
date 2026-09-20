@@ -7,6 +7,9 @@ const {
   createTrainer,
   getAllUsers,
   getAdminDashboard,
+  getAllTrainers,
+  assignProjectToTrainer,
+  getAllProjects,
 } = require("../controllers/admin.controller");
 const { upload } = require("../config/cloudinary");
 const authMiddleware = require("../middleware/auth.middleware");
@@ -25,5 +28,13 @@ router.post("/create-hr", upload.single("profilePhoto"), createHr);
 router.post("/create-trainer", upload.single("profilePhoto"), createTrainer);
 router.get("/users", getAllUsers);
 router.get("/dashboard", getAdminDashboard);
+
+router.get("/trainers", getAllTrainers);
+router.post(
+  "/assign-project",
+  upload.single("attachment"),
+  assignProjectToTrainer,
+);
+router.get("/projects", getAllProjects);
 
 module.exports = router;

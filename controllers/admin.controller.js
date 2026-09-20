@@ -1,6 +1,7 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/user.model");
+const Project = require("../models/project.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
 const loginAdmin = async (req, res) => {
@@ -159,12 +160,105 @@ const getAdminDashboard = async (req, res) => {
       employees: await User.countDocuments({ role: "employee" }),
       hrs: await User.countDocuments({ role: "hr" }),
       trainers: await User.countDocuments({ role: "trainer" }),
+      projects: await Project.countDocuments(),
     };
 
     res.status(200).json({
       success: true,
       profile: admin,
       counts,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getAllTrainers = async (req, res) => {
+  try {
+    const trainers = await User.find({ role: "trainer" }).select(
+      "_id name email designation department profilePhoto",
+    );
+
+    res.status(200).json({
+      success: true,
+      total: trainers.length,
+      trainers,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const assignProjectToTrainer = async (req, res) => {
+  try {
+    const { projectName, trainerId, deadline, description } = req.body;
+
+    if (!projectName || !trainerId || !deadline || !description) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Project name, trainer, deadline, and description are required",
+      });
+    }
+
+    const trainer = await User.findOne({ _id: trainerId, role: "trainer" });
+    if (!trainer) {
+      return res.status(404).json({
+        success: false,
+        message: "Selected trainer not found",
+      });
+    }
+
+    let attachmentUrl = "";
+    if (req.file) {
+      attachmentUrl = await uploadToCloudinary(req.file.buffer);
+    } else if (req.body.attachment) {
+      attachmentUrl = req.body.attachment;
+    }
+
+    const newProject = await Project.create({
+      projectName,
+      trainerId,
+      deadline,
+      description,
+      attachment: attachmentUrl,
+      assignedBy: req.user.userId,
+    });
+
+    const populatedProject = await Project.findById(newProject._id)
+      .populate("trainerId", "name email designation profilePhoto")
+      .populate("assignedBy", "name email");
+
+    res.status(201).json({
+      success: true,
+      message: "Project assigned to trainer successfully",
+      project: populatedProject,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getAllProjects = async (req, res) => {
+  try {
+    const projects = await Project.find()
+      .populate("trainerId", "name email designation profilePhoto")
+      .populate("assignedBy", "name email")
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      total: projects.length,
+      projects,
     });
   } catch (error) {
     res.status(500).json({
@@ -182,4 +276,7 @@ module.exports = {
   createTrainer,
   getAllUsers,
   getAdminDashboard,
+  getAllTrainers,
+  assignProjectToTrainer,
+  getAllProjects,
 };
