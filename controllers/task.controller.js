@@ -1,94 +1,182 @@
-const Task = require("../models/task.model");
 const User = require("../models/user.model");
+const Project = require("../models/project.model");
+const Task = require("../models/task.model");
 
-const assignTask = async (req, res) => {
-  try {
-    const {
-      projectName,
-      trainerId,
-      title,
-      category,
-      priority,
-      dueDate,
-      instructions,
-    } = req.body;
-
-    if (!projectName || !trainerId || !title || !dueDate || !instructions) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Project name, trainer, title, due date, and instructions are required",
-      });
-    }
-
-    const trainer = await User.findById(trainerId);
-    if (!trainer || trainer.role !== "trainer") {
-      return res.status(404).json({
-        success: false,
-        message: "Trainer not found",
-      });
-    }
-
-    const newTask = await Task.create({
-      projectName,
-      trainerId,
-      title,
-      category: category || "Client Revision",
-      priority: priority || "Medium",
-      dueDate,
-      instructions,
-      assignedBy: req.user.userId,
-    });
-
-    const populatedTask = await Task.findById(newTask._id)
-      .populate("trainerId", "name email designation department profilePhoto")
-      .populate("assignedBy", "name email role");
-
-    res.status(201).json({
-      success: true,
-      message: "Task assigned successfully to trainer",
-      data: populatedTask,
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
-  }
-};
-
-const getAllTasks = async (req, res) => {
-  try {
-    const tasks = await Task.find()
-      .populate("trainerId", "name email designation department")
-      .populate("assignedBy", "name email role")
-      .sort({ createdAt: -1 });
-
-    res.status(200).json({
-      success: true,
-      count: tasks.length,
-      data: tasks,
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
-  }
-};
-
-const getTrainerTasks = async (req, res) => {
+const getTrainerDashboard = async (req, res) => {
   try {
     const trainerId = req.user.userId;
 
-    const tasks = await Task.find({ trainerId })
+    const trainer = await User.findById(trainerId).select("-password");
+
+    const [projectsCount, tasksCount, recentProjects, recentTasks] =
+      await Promise.all([
+        Project.countDocuments({ trainerId }),
+        Task.countDocuments({
+          $or: [{ assignedTo: trainerId }, { trainerId: trainerId }],
+        }),
+        Project.find({ trainerId })
+          .populate("assignedBy", "name email role")
+          .populate(
+            "assignedEmployees",
+            "name email designation department profilePhoto",
+          )
+          .sort({ createdAt: -1 })
+          .limit(5),
+        Task.find({
+          $or: [{ assignedTo: trainerId }, { trainerId: trainerId }],
+        })
+          .populate("assignedBy", "name email role")
+          .sort({ createdAt: -1 })
+          .limit(5),
+      ]);
+
+    res.status(200).json({
+      success: true,
+      message: "Welcome to Trainer dashboard",
+      profile: trainer,
+      stats: {
+        totalAssignedProjects: projectsCount,
+        totalAssignedTasks: tasksCount,
+      },
+      recentProjects,
+      recentTasks,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getTrainerProfile = async (req, res) => {
+  try {
+    const trainer = await User.findById(req.user.userId).select("-password");
+
+    if (!trainer) {
+      return res.status(404).json({
+        success: false,
+        message: "Trainer profile not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: trainer,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getTrainerProjects = async (req, res) => {
+  try {
+    const trainerId = req.user.userId;
+
+    const projects = await Project.find({ trainerId })
+      .populate("assignedBy", "name email role")
+      .populate(
+        "assignedEmployees",
+        "name email designation department profilePhoto",
+      )
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      total: projects.length,
+      projects,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getEmployeesList = async (req, res) => {
+  try {
+    const employees = await User.find({ role: "employee" })
+      .select("_id name email designation department profilePhoto")
+      .sort({ name: 1 });
+
+    res.status(200).json({
+      success: true,
+      total: employees.length,
+      employees,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const assignProjectToEmployees = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const { employeeIds } = req.body;
+
+    if (!Array.isArray(employeeIds) || employeeIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "employeeIds must be a non-empty array of employee IDs",
+      });
+    }
+
+    const project = await Project.findOne({
+      _id: projectId,
+      trainerId: req.user.userId,
+    });
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found or not assigned to you",
+      });
+    }
+
+    project.assignedEmployees = [...new Set(employeeIds)];
+    await project.save();
+
+    const updatedProject = await Project.findById(projectId)
+      .populate("assignedBy", "name email role")
+      .populate(
+        "assignedEmployees",
+        "name email designation department profilePhoto",
+      );
+
+    res.status(200).json({
+      success: true,
+      message: `Project assigned to ${updatedProject.assignedEmployees.length} employee(s) successfully`,
+      project: updatedProject,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getTrainerDailyTasks = async (req, res) => {
+  try {
+    const trainerId = req.user.userId;
+
+    const tasks = await Task.find({
+      $or: [{ assignedTo: trainerId }, { trainerId: trainerId }],
+    })
       .populate("assignedBy", "name email role")
       .sort({ createdAt: -1 });
 
     res.status(200).json({
       success: true,
-      count: tasks.length,
-      data: tasks,
+      total: tasks.length,
+      tasks,
     });
   } catch (error) {
     res.status(500).json({
@@ -103,34 +191,33 @@ const updateTaskStatus = async (req, res) => {
     const { taskId } = req.params;
     const { status } = req.body;
 
-    const validStatuses = [
-      "Pending",
-      "In Progress",
-      "Under Review",
-      "Completed",
-    ];
-    if (!validStatuses.includes(status)) {
+    const validStatuses = ["pending", "in-progress", "completed"];
+    if (!status || !validStatuses.includes(status.toLowerCase())) {
       return res.status(400).json({
         success: false,
-        message: "Invalid status value",
+        message: "Valid status is required (pending, in-progress, completed)",
       });
     }
 
-    const task = await Task.findById(taskId);
+    const task = await Task.findOne({
+      _id: taskId,
+      $or: [{ assignedTo: req.user.userId }, { trainerId: req.user.userId }],
+    });
+
     if (!task) {
       return res.status(404).json({
         success: false,
-        message: "Task not found",
+        message: "Task not found or not assigned to you",
       });
     }
 
-    task.status = status;
+    task.status = status.toLowerCase();
     await task.save();
 
     res.status(200).json({
       success: true,
-      message: "Task status updated successfully",
-      data: task,
+      message: `Task status updated to ${status}`,
+      task,
     });
   } catch (error) {
     res.status(500).json({
@@ -141,8 +228,11 @@ const updateTaskStatus = async (req, res) => {
 };
 
 module.exports = {
-  assignTask,
-  getAllTasks,
-  getTrainerTasks,
+  getTrainerDashboard,
+  getTrainerProfile,
+  getTrainerProjects,
+  getEmployeesList,
+  assignProjectToEmployees,
+  getTrainerDailyTasks,
   updateTaskStatus,
 };

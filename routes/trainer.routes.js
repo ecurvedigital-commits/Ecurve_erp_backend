@@ -3,6 +3,8 @@ const {
   getTrainerDashboard,
   getTrainerProfile,
   getTrainerProjects,
+  getEmployeesList,
+  assignProjectToEmployees,
   getTrainerDailyTasks,
   updateTaskStatus,
 } = require("../controllers/trainer.controller");
@@ -16,6 +18,8 @@ router.use(authMiddleware, authorizeRoles("trainer", "admin"));
 router.get("/dashboard", getTrainerDashboard);
 router.get("/profile", getTrainerProfile);
 router.get("/projects", getTrainerProjects);
+router.get("/employees", getEmployeesList);
+router.post("/projects/:projectId/assign-employees", assignProjectToEmployees);
 router.get("/tasks", getTrainerDailyTasks);
 router.patch("/tasks/:taskId/status", updateTaskStatus);
 

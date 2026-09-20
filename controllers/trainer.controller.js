@@ -16,6 +16,10 @@ const getTrainerDashboard = async (req, res) => {
         }),
         Project.find({ trainerId })
           .populate("assignedBy", "name email role")
+          .populate(
+            "assignedEmployees",
+            "name email designation department profilePhoto",
+          )
           .sort({ createdAt: -1 })
           .limit(5),
         Task.find({
@@ -74,12 +78,82 @@ const getTrainerProjects = async (req, res) => {
 
     const projects = await Project.find({ trainerId })
       .populate("assignedBy", "name email role")
+      .populate(
+        "assignedEmployees",
+        "name email designation department profilePhoto",
+      )
       .sort({ createdAt: -1 });
 
     res.status(200).json({
       success: true,
       total: projects.length,
       projects,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getEmployeesList = async (req, res) => {
+  try {
+    const employees = await User.find({ role: "employee" })
+      .select("_id name email designation department profilePhoto")
+      .sort({ name: 1 });
+
+    res.status(200).json({
+      success: true,
+      total: employees.length,
+      employees,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const assignProjectToEmployees = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const { employeeIds } = req.body;
+
+    if (!Array.isArray(employeeIds) || employeeIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "employeeIds must be a non-empty array of employee IDs",
+      });
+    }
+
+    const project = await Project.findOne({
+      _id: projectId,
+      trainerId: req.user.userId,
+    });
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found or not assigned to you",
+      });
+    }
+
+    project.assignedEmployees = [...new Set(employeeIds)];
+    await project.save();
+
+    const updatedProject = await Project.findById(projectId)
+      .populate("assignedBy", "name email role")
+      .populate(
+        "assignedEmployees",
+        "name email designation department profilePhoto",
+      );
+
+    res.status(200).json({
+      success: true,
+      message: `Project assigned to ${updatedProject.assignedEmployees.length} employee(s) successfully`,
+      project: updatedProject,
     });
   } catch (error) {
     res.status(500).json({
@@ -157,6 +231,8 @@ module.exports = {
   getTrainerDashboard,
   getTrainerProfile,
   getTrainerProjects,
+  getEmployeesList,
+  assignProjectToEmployees,
   getTrainerDailyTasks,
   updateTaskStatus,
 };

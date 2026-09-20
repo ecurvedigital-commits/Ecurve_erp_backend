@@ -17,6 +17,12 @@ const projectSchema = new mongoose.Schema(
       default: "assigned",
     },
     assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    assignedEmployees: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
   },
   { timestamps: true },
 );
