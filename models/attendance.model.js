@@ -11,9 +11,18 @@ const attendanceSchema = new mongoose.Schema(
       type: Date,
       required: true,
     },
+    punchOutTime: {
+      type: Date,
+    },
     time: {
       type: String,
       required: true,
+    },
+    punchOutFormattedTime: {
+      type: String,
+    },
+    totalHours: {
+      type: String,
     },
     day: {
       type: String,
