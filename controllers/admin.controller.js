@@ -130,11 +130,18 @@ const createTrainer = (req, res) => createStaffUser(req, res, "trainer");
 
 const getAllUsers = async (req, res) => {
   try {
-    const users = await User.find({ _id: { $ne: req.user.userId } }).select(
-      "-password",
-    );
+    const { role } = req.query;
+    const filter = { _id: { $ne: req.user.userId } };
+
+    if (role) {
+      filter.role = role.toLowerCase();
+    }
+
+    const users = await User.find(filter);
+
     res.status(200).json({
       success: true,
+      total: users.length,
       users,
     });
   } catch (error) {
