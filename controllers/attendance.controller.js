@@ -137,8 +137,74 @@ const getTodayAttendance = async (req, res) => {
   }
 };
 
+const getAttendanceRecords = async (req, res) => {
+  try {
+    const requesterRole = req.user.role;
+
+    if (!["admin", "hr", "trainer"].includes(requesterRole)) {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied. Only Admin, HR, and Trainer are permitted.",
+      });
+    }
+
+    const { view = "daily", date, month, year, role, department } = req.query;
+    const now = new Date();
+    const currentIST = getISTDetails(now);
+
+    const targetMonth = month || currentIST.month;
+    const targetYear = year ? Number(year) : currentIST.year;
+    const targetDate = date ? Number(date) : currentIST.date;
+
+    let filter = {};
+
+    if (view === "daily") {
+      filter.date = targetDate;
+      filter.month = targetMonth;
+      filter.year = targetYear;
+    } else if (view === "weekly") {
+      const pastSevenDays = new Date(now);
+      pastSevenDays.setDate(now.getDate() - 7);
+      filter.createdAt = { $gte: pastSevenDays, $lte: now };
+    } else if (view === "monthly") {
+      filter.month = targetMonth;
+      filter.year = targetYear;
+    }
+
+    let records = await Attendance.find(filter)
+      .populate(
+        "userId",
+        "name email role designation department phone profilePhoto",
+      )
+      .sort({ createdAt: -1 });
+
+    records = records.filter((item) => item.userId);
+
+    if (role) {
+      records = records.filter((item) => item.userId.role === role);
+    }
+
+    if (department) {
+      records = records.filter((item) => item.userId.department === department);
+    }
+
+    res.status(200).json({
+      success: true,
+      count: records.length,
+      view,
+      data: records,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   punchIn,
   punchOut,
   getTodayAttendance,
+  getAttendanceRecords,
 };
