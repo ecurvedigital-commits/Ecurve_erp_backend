@@ -3,6 +3,7 @@ const {
   loginEmployee,
   getEmployeeDashboard,
   getEmployeeProfile,
+  getMySalary,
   applyLeave,
   getMyLeaves,
   uploadTask,
@@ -20,6 +21,7 @@ router.use(authMiddleware, authorizeRoles("employee", "admin"));
 
 router.get("/dashboard", getEmployeeDashboard);
 router.get("/profile", getEmployeeProfile);
+router.get("/salary", getMySalary);
 
 router.post("/leaves/apply", upload.none(), applyLeave);
 router.get("/leaves", getMyLeaves);

@@ -3,6 +3,7 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/user.model");
 const Leave = require("../models/leave.model");
 const Task = require("../models/task.model");
+const Salary = require("../models/salary");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
 const loginEmployee = async (req, res) => {
@@ -90,6 +91,53 @@ const getEmployeeProfile = async (req, res) => {
     res.status(200).json({
       success: true,
       data: employee,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getMySalary = async (req, res) => {
+  try {
+    const salaryRecord = await Salary.findOne({ userId: req.user.userId });
+
+    if (
+      !salaryRecord ||
+      salaryRecord.amount === undefined ||
+      salaryRecord.amount === null
+    ) {
+      return res.status(200).json({
+        success: true,
+        hasSalary: false,
+        message: "No salary found",
+        data: null,
+      });
+    }
+
+    const gross = Number(salaryRecord.amount);
+    const epf = Math.round(gross * 0.05);
+    const tax = Math.round(gross * 0.03);
+    const totalDeductions = epf + tax;
+    const inHand = gross - totalDeductions;
+
+    return res.status(200).json({
+      success: true,
+      hasSalary: true,
+      message: "Salary fetched successfully",
+      data: {
+        amount: gross,
+        formattedAmount: `₹ ${gross.toLocaleString("en-IN")}`,
+        inHand: inHand,
+        formattedInHand: `₹ ${inHand.toLocaleString("en-IN")}`,
+        epf: epf,
+        tax: tax,
+        totalDeductions: totalDeductions,
+        formattedDeductions: `₹ ${totalDeductions.toLocaleString("en-IN")}`,
+        updatedAt: salaryRecord.updatedAt,
+      },
     });
   } catch (error) {
     res.status(500).json({
@@ -223,6 +271,7 @@ module.exports = {
   loginEmployee,
   getEmployeeDashboard,
   getEmployeeProfile,
+  getMySalary,
   applyLeave,
   getMyLeaves,
   uploadTask,
