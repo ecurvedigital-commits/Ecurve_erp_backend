@@ -10,6 +10,11 @@ const taskSchema = new mongoose.Schema(
     trainerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
+      default: null,
+    },
+    employeeId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
       required: true,
     },
     title: {
@@ -26,7 +31,7 @@ const taskSchema = new mongoose.Schema(
         "Internal Update",
         "Other",
       ],
-      default: "Client Revision",
+      default: "Other",
     },
     priority: {
       type: String,
@@ -35,12 +40,21 @@ const taskSchema = new mongoose.Schema(
     },
     dueDate: {
       type: String,
-      required: true,
+      default: null,
     },
     instructions: {
       type: String,
+      trim: true,
+      default: null,
+    },
+    description: {
+      type: String,
       required: true,
       trim: true,
+    },
+    imageUrl: {
+      type: String,
+      default: null,
     },
     status: {
       type: String,
@@ -50,7 +64,7 @@ const taskSchema = new mongoose.Schema(
     assignedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      default: null,
     },
   },
   { timestamps: true },

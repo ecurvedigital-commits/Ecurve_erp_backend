@@ -3,6 +3,10 @@ const {
   loginEmployee,
   getEmployeeDashboard,
   getEmployeeProfile,
+  applyLeave,
+  getMyLeaves,
+  uploadTask,
+  getMyTasks,
 } = require("../controllers/employee.controller");
 const { upload } = require("../config/cloudinary");
 const authMiddleware = require("../middleware/auth.middleware");
@@ -16,5 +20,11 @@ router.use(authMiddleware, authorizeRoles("employee", "admin"));
 
 router.get("/dashboard", getEmployeeDashboard);
 router.get("/profile", getEmployeeProfile);
+
+router.post("/leaves/apply", upload.none(), applyLeave);
+router.get("/leaves", getMyLeaves);
+
+router.post("/tasks/upload", upload.single("image"), uploadTask);
+router.get("/tasks", getMyTasks);
 
 module.exports = router;

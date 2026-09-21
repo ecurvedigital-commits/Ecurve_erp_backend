@@ -2,6 +2,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/user.model");
 const Leave = require("../models/leave.model");
+const Task = require("../models/task.model");
 
 const loginEmployee = async (req, res) => {
   try {
@@ -97,7 +98,6 @@ const getEmployeeProfile = async (req, res) => {
   }
 };
 
-// 1. Employee Leave Apply Karega
 const applyLeave = async (req, res) => {
   try {
     const { leaveType, startDate, endDate, reason } = req.body;
@@ -116,7 +116,6 @@ const applyLeave = async (req, res) => {
       });
     }
 
-    // Default status 'pending' set hogi
     const newLeave = await Leave.create({
       employeeId: req.user.userId,
       leaveType,
@@ -139,7 +138,6 @@ const applyLeave = async (req, res) => {
   }
 };
 
-// 2. Employee apni applied leaves aur unka status dekhega
 const getMyLeaves = async (req, res) => {
   try {
     const leaves = await Leave.find({ employeeId: req.user.userId })
@@ -159,10 +157,70 @@ const getMyLeaves = async (req, res) => {
   }
 };
 
+const uploadTask = async (req, res) => {
+  try {
+    const { projectName, title, description, category, priority, dueDate } =
+      req.body;
+
+    if (!projectName || !title || !description) {
+      return res.status(400).json({
+        success: false,
+        message: "projectName, title, and description are required",
+      });
+    }
+
+    const imageUrl = req.file ? req.file.path || req.file.secure_url : null;
+
+    const task = await Task.create({
+      projectName,
+      title,
+      description,
+      employeeId: req.user.userId,
+      assignedBy: req.user.userId,
+      category: category || "Other",
+      priority: priority || "Medium",
+      dueDate: dueDate || null,
+      imageUrl,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Task uploaded successfully",
+      task,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getMyTasks = async (req, res) => {
+  try {
+    const tasks = await Task.find({ employeeId: req.user.userId }).sort({
+      createdAt: -1,
+    });
+
+    res.status(200).json({
+      success: true,
+      total: tasks.length,
+      tasks,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   loginEmployee,
   getEmployeeDashboard,
   getEmployeeProfile,
   applyLeave,
   getMyLeaves,
+  uploadTask,
+  getMyTasks,
 };
