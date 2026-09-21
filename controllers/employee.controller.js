@@ -3,6 +3,7 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/user.model");
 const Leave = require("../models/leave.model");
 const Task = require("../models/task.model");
+const { uploadToCloudinary } = require("../config/cloudinary");
 
 const loginEmployee = async (req, res) => {
   try {
@@ -169,7 +170,10 @@ const uploadTask = async (req, res) => {
       });
     }
 
-    const imageUrl = req.file ? req.file.path || req.file.secure_url : null;
+    let imageUrl = null;
+    if (req.file) {
+      imageUrl = await uploadToCloudinary(req.file.buffer);
+    }
 
     const task = await Task.create({
       projectName,
