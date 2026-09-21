@@ -5,6 +5,7 @@ const User = require("../models/user.model");
 const Project = require("../models/project.model");
 const Salary = require("../models/salary");
 const Attendance = require("../models/attendance.model");
+const Task = require("../models/task.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
 const loginStaffRole = async (req, res, expectedRole) => {
@@ -449,6 +450,73 @@ const adjustStaffSalary = async (req, res) => {
   }
 };
 
+const getAllEmployeeTasks = async (req, res) => {
+  try {
+    const tasks = await Task.find()
+      .populate("employeeId", "name email department designation profilePhoto")
+      .populate("assignedBy", "name email role")
+      .populate("trainerId", "name email role")
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      total: tasks.length,
+      tasks,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const updateTaskStatus = async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    const { status } = req.body;
+
+    const allowedStatuses = [
+      "Pending",
+      "In Progress",
+      "Under Review",
+      "Completed",
+      "Rejected",
+    ];
+
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid status. Must be one of: ${allowedStatuses.join(", ")}`,
+      });
+    }
+
+    const task = await Task.findByIdAndUpdate(
+      taskId,
+      { status },
+      { new: true },
+    ).populate("employeeId", "name email");
+
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Task not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Task status updated to ${status} successfully`,
+      task,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   loginAdmin,
   loginHr,
@@ -465,4 +533,6 @@ module.exports = {
   getAllProjects,
   getStaffAttendanceReview,
   adjustStaffSalary,
+  getAllEmployeeTasks,
+  updateTaskStatus,
 };

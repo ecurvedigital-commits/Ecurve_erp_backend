@@ -15,6 +15,8 @@ const {
   getAllProjects,
   getStaffAttendanceReview,
   adjustStaffSalary,
+  getAllEmployeeTasks,
+  updateTaskStatus,
 } = require("../controllers/admin.controller");
 const { upload } = require("../config/cloudinary");
 const authMiddleware = require("../middleware/auth.middleware");
@@ -28,24 +30,47 @@ router.post("/hr/login", upload.none(), loginHr);
 router.post("/trainer/login", upload.none(), loginTrainer);
 router.post("/employee/login", upload.none(), loginEmployee);
 
-router.use(authMiddleware, authorizeRoles("admin"));
+router.use(authMiddleware);
 
-router.post("/create-admin", upload.single("profilePhoto"), createAdmin);
-router.post("/create-employee", upload.single("profilePhoto"), createEmployee);
-router.post("/create-hr", upload.single("profilePhoto"), createHr);
-router.post("/create-trainer", upload.single("profilePhoto"), createTrainer);
-router.get("/users", getAllUsers);
-router.get("/dashboard", getAdminDashboard);
+router.get(
+  "/employee-tasks",
+  authorizeRoles("admin", "hr", "trainer"),
+  getAllEmployeeTasks,
+);
 
-router.get("/trainers", getAllTrainers);
+const isAdmin = authorizeRoles("admin");
+
+router.put("/employee-tasks/:taskId/status", isAdmin, updateTaskStatus);
+router.post(
+  "/create-admin",
+  isAdmin,
+  upload.single("profilePhoto"),
+  createAdmin,
+);
+router.post(
+  "/create-employee",
+  isAdmin,
+  upload.single("profilePhoto"),
+  createEmployee,
+);
+router.post("/create-hr", isAdmin, upload.single("profilePhoto"), createHr);
+router.post(
+  "/create-trainer",
+  isAdmin,
+  upload.single("profilePhoto"),
+  createTrainer,
+);
+router.get("/users", isAdmin, getAllUsers);
+router.get("/dashboard", isAdmin, getAdminDashboard);
+router.get("/trainers", isAdmin, getAllTrainers);
 router.post(
   "/assign-project",
+  isAdmin,
   upload.single("attachment"),
   assignProjectToTrainer,
 );
-router.get("/projects", getAllProjects);
-
-router.get("/staff-review/:userId", getStaffAttendanceReview);
-router.put("/adjust-salary/:userId", adjustStaffSalary);
+router.get("/projects", isAdmin, getAllProjects);
+router.get("/staff-review/:userId", isAdmin, getStaffAttendanceReview);
+router.put("/adjust-salary/:userId", isAdmin, adjustStaffSalary);
 
 module.exports = router;

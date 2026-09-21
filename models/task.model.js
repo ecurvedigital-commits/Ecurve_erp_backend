@@ -58,7 +58,7 @@ const taskSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["Pending", "In Progress", "Under Review", "Completed"],
+      enum: ["Pending", "In Progress", "Under Review", "Completed", "Rejected"],
       default: "Pending",
     },
     assignedBy: {
