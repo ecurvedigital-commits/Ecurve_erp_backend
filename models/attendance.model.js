@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-
 const attendanceSchema = new mongoose.Schema(
   {
     userId: {
@@ -7,46 +6,21 @@ const attendanceSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
-    punchInTime: {
-      type: Date,
-      required: true,
-    },
-    punchOutTime: {
-      type: Date,
-    },
-    time: {
-      type: String,
-      required: true,
-    },
-    punchOutFormattedTime: {
-      type: String,
-    },
-    totalHours: {
-      type: String,
-    },
-    day: {
-      type: String,
-      required: true,
-    },
-    date: {
-      type: Number,
-      required: true,
-    },
-    month: {
-      type: String,
-      required: true,
-    },
-    year: {
-      type: Number,
-      required: true,
-    },
-    fullDateString: {
-      type: String,
-      required: true,
-    },
+    punchInTime: { type: Date, required: true },
+    punchOutTime: { type: Date },
+    punchInImage: { type: String, required: true },
+    punchOutImage: { type: String },
+    time: String,
+    punchOutFormattedTime: String,
+    totalHours: String,
+    day: String,
+    date: Number,
+    month: String,
+    year: Number,
+    fullDateString: String,
     status: {
       type: String,
-      enum: ["punched-in", "punched-out", "present"],
+      enum: ["punched-in", "punched-out"],
       default: "punched-in",
     },
   },
