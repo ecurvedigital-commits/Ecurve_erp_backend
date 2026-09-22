@@ -474,8 +474,9 @@ const getAllEmployeeTasks = async (req, res) => {
 const updateTaskStatus = async (req, res) => {
   try {
     const { taskId } = req.params;
-    const { status } = req.body;
+    let { status } = req.body;
 
+    // Allowed status list
     const allowedStatuses = [
       "Pending",
       "In Progress",
@@ -484,7 +485,16 @@ const updateTaskStatus = async (req, res) => {
       "Rejected",
     ];
 
-    if (!allowedStatuses.includes(status)) {
+    // Status ko Title Case mein convert karne ka logic:
+    // "completed" -> "Completed", "in progress" -> "In Progress"
+    const formattedStatus =
+      status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
+
+    // Specific case handle for "In Progress" because of the space
+    const finalStatus =
+      status.toLowerCase() === "in progress" ? "In Progress" : formattedStatus;
+
+    if (!allowedStatuses.includes(finalStatus)) {
       return res.status(400).json({
         success: false,
         message: `Invalid status. Must be one of: ${allowedStatuses.join(", ")}`,
@@ -493,7 +503,7 @@ const updateTaskStatus = async (req, res) => {
 
     const task = await Task.findByIdAndUpdate(
       taskId,
-      { status },
+      { status: finalStatus }, // Validated status save hoga
       { new: true },
     ).populate("employeeId", "name email");
 
@@ -506,7 +516,7 @@ const updateTaskStatus = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: `Task status updated to ${status} successfully`,
+      message: `Task status updated to ${finalStatus} successfully`,
       task,
     });
   } catch (error) {
