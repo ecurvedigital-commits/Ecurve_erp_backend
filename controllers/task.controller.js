@@ -5,7 +5,6 @@ const Task = require("../models/task.model");
 const getTrainerDashboard = async (req, res) => {
   try {
     const trainerId = req.user.userId;
-
     const trainer = await User.findById(trainerId).select("-password");
 
     const [projectsCount, tasksCount, recentProjects, recentTasks] =
@@ -42,58 +41,41 @@ const getTrainerDashboard = async (req, res) => {
       recentTasks,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
+    res
+      .status(500)
+      .json({ success: false, message: error.message || "Server error" });
   }
 };
 
 const getTrainerProfile = async (req, res) => {
   try {
     const trainer = await User.findById(req.user.userId).select("-password");
-
-    if (!trainer) {
-      return res.status(404).json({
-        success: false,
-        message: "Trainer profile not found",
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      data: trainer,
-    });
+    if (!trainer)
+      return res
+        .status(404)
+        .json({ success: false, message: "Trainer not found" });
+    res.status(200).json({ success: true, data: trainer });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
+    res
+      .status(500)
+      .json({ success: false, message: error.message || "Server error" });
   }
 };
 
 const getTrainerProjects = async (req, res) => {
   try {
-    const trainerId = req.user.userId;
-
-    const projects = await Project.find({ trainerId })
+    const projects = await Project.find({ trainerId: req.user.userId })
       .populate("assignedBy", "name email role")
       .populate(
         "assignedEmployees",
         "name email designation department profilePhoto",
       )
       .sort({ createdAt: -1 });
-
-    res.status(200).json({
-      success: true,
-      total: projects.length,
-      projects,
-    });
+    res.status(200).json({ success: true, total: projects.length, projects });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
+    res
+      .status(500)
+      .json({ success: false, message: error.message || "Server error" });
   }
 };
 
@@ -102,17 +84,11 @@ const getEmployeesList = async (req, res) => {
     const employees = await User.find({ role: "employee" })
       .select("_id name email designation department profilePhoto")
       .sort({ name: 1 });
-
-    res.status(200).json({
-      success: true,
-      total: employees.length,
-      employees,
-    });
+    res.status(200).json({ success: true, total: employees.length, employees });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
+    res
+      .status(500)
+      .json({ success: false, message: error.message || "Server error" });
   }
 };
 
@@ -122,23 +98,19 @@ const assignProjectToEmployees = async (req, res) => {
     const { employeeIds } = req.body;
 
     if (!Array.isArray(employeeIds) || employeeIds.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "employeeIds must be a non-empty array of employee IDs",
-      });
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid employee list" });
     }
 
     const project = await Project.findOne({
       _id: projectId,
       trainerId: req.user.userId,
     });
-
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: "Project not found or not assigned to you",
-      });
-    }
+    if (!project)
+      return res
+        .status(404)
+        .json({ success: false, message: "Project not found" });
 
     project.assignedEmployees = [...new Set(employeeIds)];
     await project.save();
@@ -150,39 +122,32 @@ const assignProjectToEmployees = async (req, res) => {
         "name email designation department profilePhoto",
       );
 
-    res.status(200).json({
-      success: true,
-      message: `Project assigned to ${updatedProject.assignedEmployees.length} employee(s) successfully`,
-      project: updatedProject,
-    });
+    res
+      .status(200)
+      .json({
+        success: true,
+        message: "Project assigned successfully",
+        project: updatedProject,
+      });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
+    res
+      .status(500)
+      .json({ success: false, message: error.message || "Server error" });
   }
 };
 
 const getTrainerDailyTasks = async (req, res) => {
   try {
-    const trainerId = req.user.userId;
-
     const tasks = await Task.find({
-      $or: [{ assignedTo: trainerId }, { trainerId: trainerId }],
+      $or: [{ assignedTo: req.user.userId }, { trainerId: req.user.userId }],
     })
       .populate("assignedBy", "name email role")
       .sort({ createdAt: -1 });
-
-    res.status(200).json({
-      success: true,
-      total: tasks.length,
-      tasks,
-    });
+    res.status(200).json({ success: true, total: tasks.length, tasks });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
+    res
+      .status(500)
+      .json({ success: false, message: error.message || "Server error" });
   }
 };
 
@@ -190,40 +155,30 @@ const updateTaskStatus = async (req, res) => {
   try {
     const { taskId } = req.params;
     const { status } = req.body;
-
     const validStatuses = ["pending", "in-progress", "completed"];
+
     if (!status || !validStatuses.includes(status.toLowerCase())) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid status is required (pending, in-progress, completed)",
-      });
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid status" });
     }
 
     const task = await Task.findOne({
       _id: taskId,
       $or: [{ assignedTo: req.user.userId }, { trainerId: req.user.userId }],
     });
-
-    if (!task) {
-      return res.status(404).json({
-        success: false,
-        message: "Task not found or not assigned to you",
-      });
-    }
+    if (!task)
+      return res
+        .status(404)
+        .json({ success: false, message: "Task not found" });
 
     task.status = status.toLowerCase();
     await task.save();
-
-    res.status(200).json({
-      success: true,
-      message: `Task status updated to ${status}`,
-      task,
-    });
+    res.status(200).json({ success: true, message: "Status updated", task });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
+    res
+      .status(500)
+      .json({ success: false, message: error.message || "Server error" });
   }
 };
 
