@@ -8,8 +8,10 @@ const trainerRoutes = require("./routes/trainer.routes");
 const employeeRoutes = require("./routes/employee.routes");
 const attendanceRoutes = require("./routes/attendance.routes");
 const taskRoutes = require("./routes/task.routes");
-const leaveRoutes = require("./routes/leave.routes"); // 👈 Leave routes import kiya
+const leaveRoutes = require("./routes/leave.routes");
 const announcementRoutes = require("./routes/announcement.routes");
+const activeClientRoutes = require("./routes/activeClient.routes");
+
 const app = express();
 
 app.use(cors());
@@ -23,8 +25,10 @@ app.use("/api/trainer", trainerRoutes);
 app.use("/api/employee", employeeRoutes);
 app.use("/api/attendance", attendanceRoutes);
 app.use("/api/tasks", taskRoutes);
-app.use("/api/leaves", leaveRoutes); // 👈 Leave route mount kiya (HR, Trainer & Admin ke liye)
+app.use("/api/leaves", leaveRoutes);
 app.use("/api/announcements", announcementRoutes);
+app.use("/api/active-clients", activeClientRoutes);
+
 app.get("/", (req, res) => {
   res.json({
     success: true,
