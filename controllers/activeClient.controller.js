@@ -3,12 +3,12 @@ const { uploadToCloudinary } = require("../config/cloudinary");
 
 const createActiveClientProject = async (req, res) => {
   try {
-    const { clientName, projectName, description, deadline, tasks } = req.body;
+    const { clientName, projectName, description, monthYear, tasks } = req.body;
 
-    if (!clientName || !projectName) {
+    if (!clientName || !projectName || !monthYear) {
       return res.status(400).json({
         success: false,
-        message: "Client name and project name are required",
+        message: "Client name, project name, and month-year are required",
       });
     }
 
@@ -21,13 +21,14 @@ const createActiveClientProject = async (req, res) => {
       clientName,
       projectName,
       description,
-      deadline,
+      monthYear,
       tasks: parsedTasks,
     });
 
     res.status(201).json({
       success: true,
-      message: "Client project and responsibilities assigned successfully",
+      message:
+        "Client project assigned successfully with flexible day scheduling",
       data: newProject,
     });
   } catch (error) {
@@ -81,21 +82,14 @@ const getEmployeeAssignedProjects = async (req, res) => {
 
 const submitDailyResponsibility = async (req, res) => {
   try {
-    const { projectId, taskText, comment } = req.body;
+    const { projectId, taskId, comment } = req.body;
     const employeeId = req.user.userId;
 
-    if (!projectId || !taskText) {
+    if (!projectId || !taskId) {
       return res.status(400).json({
         success: false,
-        message: "Project ID and task details are required",
+        message: "Project ID and Task ID are required",
       });
-    }
-
-    let screenshotUrl = "";
-    if (req.file) {
-      screenshotUrl = await uploadToCloudinary(req.file.buffer);
-    } else if (req.body.screenshot) {
-      screenshotUrl = req.body.screenshot;
     }
 
     const project = await ActiveClient.findById(projectId);
@@ -106,9 +100,34 @@ const submitDailyResponsibility = async (req, res) => {
       });
     }
 
+    const targetTask = project.tasks.id(taskId);
+    if (!targetTask) {
+      return res.status(404).json({
+        success: false,
+        message: "Assigned task not found in this project",
+      });
+    }
+
+    if (targetTask.assignee.toString() !== employeeId) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to submit for this task",
+      });
+    }
+
+    let screenshotUrl = "";
+    if (req.file) {
+      screenshotUrl = await uploadToCloudinary(req.file.buffer);
+    } else if (req.body.screenshot) {
+      screenshotUrl = req.body.screenshot;
+    }
+
+    const daysString = targetTask.days.join(", ");
+
     project.submissions.push({
       employeeId,
-      taskText,
+      taskId,
+      taskText: `[${targetTask.week} | Days: ${daysString}] ${targetTask.text}`,
       comment: comment || "",
       screenshot: screenshotUrl,
       submittedAt: new Date(),
@@ -118,7 +137,7 @@ const submitDailyResponsibility = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: "Daily responsibility submitted successfully with screenshot",
+      message: "Daily responsibility submitted successfully",
       data: project,
     });
   } catch (error) {

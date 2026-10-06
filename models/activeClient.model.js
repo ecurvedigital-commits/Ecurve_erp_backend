@@ -1,8 +1,14 @@
 const mongoose = require("mongoose");
 
 const taskSchema = new mongoose.Schema({
+  week: { type: String, required: true },
+  days: [{ type: String, required: true }],
   text: { type: String, required: true },
-  assignee: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  assignee: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    required: true,
+  },
 });
 
 const activeClientSchema = new mongoose.Schema(
@@ -10,11 +16,12 @@ const activeClientSchema = new mongoose.Schema(
     clientName: { type: String, required: true },
     projectName: { type: String, required: true },
     description: { type: String },
-    deadline: { type: String },
+    monthYear: { type: String, required: true },
     tasks: [taskSchema],
     submissions: [
       {
         employeeId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        taskId: { type: mongoose.Schema.Types.ObjectId },
         taskText: { type: String },
         comment: { type: String },
         screenshot: { type: String },
@@ -22,7 +29,7 @@ const activeClientSchema = new mongoose.Schema(
       },
     ],
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 module.exports = mongoose.model("ActiveClient", activeClientSchema);

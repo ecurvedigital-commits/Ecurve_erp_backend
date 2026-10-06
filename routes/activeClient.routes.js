@@ -18,7 +18,16 @@ router.post("/assign", authorizeRoles("admin"), createActiveClientProject);
 router.get("/all", authorizeRoles("admin", "hr"), getAllActiveClients);
 router.delete("/:id", authorizeRoles("admin"), deleteActiveClientProject);
 
-router.get("/my-projects", authorizeRoles("employee"), getEmployeeAssignedProjects);
-router.post("/submit-daily", authorizeRoles("employee"), upload.single("screenshot"), submitDailyResponsibility);
+router.get(
+  "/my-projects",
+  authorizeRoles("employee"),
+  getEmployeeAssignedProjects,
+);
+router.post(
+  "/submit-daily",
+  authorizeRoles("employee"),
+  upload.single("screenshot"),
+  submitDailyResponsibility,
+);
 
 module.exports = router;
