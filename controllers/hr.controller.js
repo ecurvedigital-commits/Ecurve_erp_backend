@@ -1,6 +1,7 @@
 const User = require("../models/user.model");
 const Leave = require("../models/leave.model");
 const Attendance = require("../models/attendance.model");
+const ActiveClient = require("../models/activeClient.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
 const getISTDetails = (date = new Date()) => {
@@ -271,6 +272,32 @@ const updateLeaveStatus = async (req, res) => {
   }
 };
 
+const getHrActiveClientsReport = async (req, res) => {
+  try {
+    const projects = await ActiveClient.find()
+      .populate(
+        "tasks.assignee",
+        "name email department designation profilePhoto",
+      )
+      .populate(
+        "submissions.employeeId",
+        "name email department designation profilePhoto",
+      )
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: projects.length,
+      data: projects,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   getHrDashboard,
   getHrProfile,
@@ -279,4 +306,5 @@ module.exports = {
   hrPunchIn,
   hrPunchOut,
   getHrTodayAttendance,
+  getHrActiveClientsReport,
 };
