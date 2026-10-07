@@ -476,7 +476,6 @@ const updateTaskStatus = async (req, res) => {
     const { taskId } = req.params;
     let { status } = req.body;
 
-    // Allowed status list
     const allowedStatuses = [
       "Pending",
       "In Progress",
@@ -485,12 +484,9 @@ const updateTaskStatus = async (req, res) => {
       "Rejected",
     ];
 
-    // Status ko Title Case mein convert karne ka logic:
-    // "completed" -> "Completed", "in progress" -> "In Progress"
     const formattedStatus =
       status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
 
-    // Specific case handle for "In Progress" because of the space
     const finalStatus =
       status.toLowerCase() === "in progress" ? "In Progress" : formattedStatus;
 
@@ -503,7 +499,7 @@ const updateTaskStatus = async (req, res) => {
 
     const task = await Task.findByIdAndUpdate(
       taskId,
-      { status: finalStatus }, // Validated status save hoga
+      { status: finalStatus },
       { new: true },
     ).populate("employeeId", "name email");
 
@@ -518,6 +514,68 @@ const updateTaskStatus = async (req, res) => {
       success: true,
       message: `Task status updated to ${finalStatus} successfully`,
       task,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const deleteEmployee = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    await User.findByIdAndDelete(userId);
+
+    res.status(200).json({
+      success: true,
+      message: "Employee deleted successfully",
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const changeEmployeePassword = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { newPassword } = req.body;
+
+    if (!newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "New password is required",
+      });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    user.password = hashedPassword;
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Password changed successfully",
     });
   } catch (error) {
     res.status(500).json({
@@ -545,4 +603,6 @@ module.exports = {
   adjustStaffSalary,
   getAllEmployeeTasks,
   updateTaskStatus,
+  deleteEmployee,
+  changeEmployeePassword,
 };

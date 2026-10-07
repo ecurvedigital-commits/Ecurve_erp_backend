@@ -17,6 +17,8 @@ const {
   adjustStaffSalary,
   getAllEmployeeTasks,
   updateTaskStatus,
+  deleteEmployee,
+  changeEmployeePassword,
 } = require("../controllers/admin.controller");
 const { upload } = require("../config/cloudinary");
 const authMiddleware = require("../middleware/auth.middleware");
@@ -72,5 +74,12 @@ router.post(
 router.get("/projects", isAdmin, getAllProjects);
 router.get("/staff-review/:userId", isAdmin, getStaffAttendanceReview);
 router.put("/adjust-salary/:userId", isAdmin, adjustStaffSalary);
+router.delete("/employee/:userId", isAdmin, deleteEmployee);
+router.put(
+  "/employee/:userId/password",
+  isAdmin,
+  upload.none(),
+  changeEmployeePassword,
+);
 
 module.exports = router;
