@@ -12,6 +12,7 @@ const leaveRoutes = require("./routes/leave.routes");
 const announcementRoutes = require("./routes/announcement.routes");
 const activeClientRoutes = require("./routes/activeClient.routes");
 const clientProjectRoutes = require("./routes/clientProject.routes");
+const hrmsRoutes = require("./routes/hrms.routes");
 
 const app = express();
 
@@ -30,6 +31,7 @@ app.use("/api/leaves", leaveRoutes);
 app.use("/api/announcements", announcementRoutes);
 app.use("/api/active-clients", activeClientRoutes);
 app.use("/api/client-project", clientProjectRoutes);
+app.use("/api/hrms", hrmsRoutes);
 
 app.get("/", (req, res) => {
   res.json({
