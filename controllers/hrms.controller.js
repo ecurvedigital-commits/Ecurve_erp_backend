@@ -1,6 +1,6 @@
 const User = require("../models/user.model");
 const Attendance = require("../models/attendance.model");
-const Salary = require("../models/salary");
+const Salary = require("../models/salary.model");
 
 const MONTH_NAMES = [
   "January",
@@ -182,9 +182,10 @@ const getHrmsMonthlyReport = async (req, res) => {
     }
 
     const perDayRate = daysInMonth > 0 ? baseSalary / daysInMonth : 0;
-    const payableDays = presentCount + weekendsCount + halfDayCount * 0.5;
-    const totalEarnedSalary = Math.round(payableDays * perDayRate);
-    const deduction = Math.max(0, baseSalary - totalEarnedSalary);
+    const unpaidDays = absentCount + halfDayCount * 0.5 + leavesCount;
+    const deduction = Math.round(unpaidDays * perDayRate);
+    const totalEarnedSalary = Math.max(0, Math.round(baseSalary - deduction));
+    const payableDays = Math.max(0, daysInMonth - unpaidDays);
 
     const nameParts = (user.name || "E").trim().split(" ");
     const avatar =
@@ -311,9 +312,10 @@ const getHrmsYearlyReport = async (req, res) => {
 
       const absent = Math.max(0, daysInMonth - weekends - present - halfDay);
       const perDayRate = daysInMonth > 0 ? baseSalary / daysInMonth : 0;
-      const payableDays = present + weekends + halfDay * 0.5;
-      const earnedSalary = Math.round(payableDays * perDayRate);
-      const deduction = Math.max(0, baseSalary - earnedSalary);
+      const unpaidDays = absent + halfDay * 0.5;
+      const deduction = Math.round(unpaidDays * perDayRate);
+      const earnedSalary = Math.max(0, Math.round(baseSalary - deduction));
+      const payableDays = Math.max(0, daysInMonth - unpaidDays);
 
       totalYearSalary += earnedSalary;
       totalYearPresent += present;
