@@ -1,6 +1,6 @@
 const User = require("../models/user.model");
 const Attendance = require("../models/attendance.model");
-const Salary = require("../models/salary.model");
+const Salary = require("../models/salary");
 
 const MONTH_NAMES = [
   "January",

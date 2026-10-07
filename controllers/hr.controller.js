@@ -1,16 +1,169 @@
 const User = require("../models/user.model");
 const Leave = require("../models/leave.model");
+const Attendance = require("../models/attendance.model");
+const { uploadToCloudinary } = require("../config/cloudinary");
+
+const getISTDetails = (date = new Date()) => {
+  const timeZone = "Asia/Kolkata";
+  const time = date.toLocaleTimeString("en-US", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  });
+  const day = date.toLocaleDateString("en-US", { timeZone, weekday: "long" });
+  const month = date.toLocaleDateString("en-US", { timeZone, month: "long" });
+  const dateNum = Number(
+    date.toLocaleDateString("en-US", { timeZone, day: "numeric" }),
+  );
+  const year = Number(
+    date.toLocaleDateString("en-US", { timeZone, year: "numeric" }),
+  );
+  const fullDateString = `${day}, ${month} ${dateNum}, ${year}`;
+  return { time, day, date: dateNum, month, year, fullDateString };
+};
+
+const hrPunchIn = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Selfie image is required for punch-in",
+      });
+    }
+
+    const userId = req.user.userId || req.user._id || req.user.id;
+    const now = new Date();
+    const { time, day, date, month, year, fullDateString } = getISTDetails(now);
+
+    const alreadyPunched = await Attendance.findOne({
+      userId,
+      date,
+      month,
+      year,
+    });
+
+    if (alreadyPunched) {
+      return res.status(400).json({
+        success: false,
+        message: "Already punched in today",
+      });
+    }
+
+    const imageUrl = await uploadToCloudinary(req.file.buffer);
+
+    const attendance = await Attendance.create({
+      userId,
+      punchInTime: now,
+      punchInImage: imageUrl,
+      time,
+      day,
+      date,
+      month,
+      year,
+      fullDateString,
+      status: "punched-in",
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Punch in successful",
+      data: attendance,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const hrPunchOut = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Selfie image is required for punch-out",
+      });
+    }
+
+    const userId = req.user.userId || req.user._id || req.user.id;
+    const attendance = await Attendance.findOne({
+      userId,
+      status: "punched-in",
+    }).sort({ createdAt: -1 });
+
+    if (!attendance) {
+      return res.status(400).json({
+        success: false,
+        message: "No active punch-in record found to punch out",
+      });
+    }
+
+    const imageUrl = await uploadToCloudinary(req.file.buffer);
+    const now = new Date();
+    const { time: punchOutFormattedTime } = getISTDetails(now);
+    const totalHours = (
+      (now - new Date(attendance.punchInTime)) /
+      (1000 * 60 * 60)
+    ).toFixed(2);
+
+    attendance.punchOutTime = now;
+    attendance.punchOutImage = imageUrl;
+    attendance.punchOutFormattedTime = punchOutFormattedTime;
+    attendance.totalHours = `${totalHours} hrs`;
+    attendance.status = "punched-out";
+
+    await attendance.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Punch out successful",
+      data: attendance,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getHrTodayAttendance = async (req, res) => {
+  try {
+    const userId = req.user.userId || req.user._id || req.user.id;
+    const { date, month, year } = getISTDetails();
+    const attendance = await Attendance.findOne({ userId, date, month, year });
+    res.status(200).json({
+      success: true,
+      data: attendance || null,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
 
 const getHrDashboard = async (req, res) => {
   try {
-    const hr = await User.findById(req.user.userId).select("-password");
-    const employees = await User.find({ role: "employee" }).select("-password");
-    const pendingLeaves = await Leave.countDocuments({ status: "pending" });
+    const userId = req.user.userId || req.user._id || req.user.id;
+    const { date, month, year } = getISTDetails();
+
+    const [hr, employees, pendingLeaves, todayAttendance] = await Promise.all([
+      User.findById(userId).select("-password"),
+      User.find({ role: "employee" }).select("-password"),
+      Leave.countDocuments({ status: "pending" }),
+      Attendance.findOne({ userId, date, month, year }),
+    ]);
 
     res.status(200).json({
       success: true,
       profile: hr,
       employees,
+      todayAttendance: todayAttendance || null,
       stats: {
         totalEmployees: employees.length,
         pendingLeaves,
@@ -123,4 +276,7 @@ module.exports = {
   getHrProfile,
   getAllEmployeeLeaves,
   updateLeaveStatus,
+  hrPunchIn,
+  hrPunchOut,
+  getHrTodayAttendance,
 };
