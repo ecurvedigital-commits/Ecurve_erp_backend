@@ -30,6 +30,7 @@ const hrPunchIn = async (req, res) => {
     if (!req.file) {
       return res.status(400).json({
         success: false,
+        dashboard: "failed",
         message: "Selfie image is required for punch-in",
       });
     }
@@ -46,9 +47,11 @@ const hrPunchIn = async (req, res) => {
     });
 
     if (alreadyPunched) {
-      return res.status(400).json({
-        success: false,
+      return res.status(200).json({
+        success: true,
+        dashboard: "success",
         message: "Already punched in today",
+        data: alreadyPunched,
       });
     }
 
@@ -69,12 +72,14 @@ const hrPunchIn = async (req, res) => {
 
     res.status(201).json({
       success: true,
+      dashboard: "success",
       message: "Punch in successful",
       data: attendance,
     });
   } catch (error) {
     res.status(500).json({
       success: false,
+      dashboard: "failed",
       message: error.message || "Server error",
     });
   }
@@ -136,13 +141,20 @@ const getHrTodayAttendance = async (req, res) => {
     const userId = req.user.userId || req.user._id || req.user.id;
     const { date, month, year } = getISTDetails();
     const attendance = await Attendance.findOne({ userId, date, month, year });
+
+    const hasPunchedIn = Boolean(
+      attendance && ["punched-in", "punched-out"].includes(attendance.status),
+    );
+
     res.status(200).json({
       success: true,
+      dashboard: hasPunchedIn ? "success" : "failed",
       data: attendance || null,
     });
   } catch (error) {
     res.status(500).json({
       success: false,
+      dashboard: "failed",
       message: error.message || "Server error",
     });
   }
@@ -153,15 +165,33 @@ const getHrDashboard = async (req, res) => {
     const userId = req.user.userId || req.user._id || req.user.id;
     const { date, month, year } = getISTDetails();
 
-    const [hr, employees, pendingLeaves, todayAttendance] = await Promise.all([
+    const todayAttendance = await Attendance.findOne({
+      userId,
+      date,
+      month,
+      year,
+    });
+
+    if (
+      !todayAttendance ||
+      !["punched-in", "punched-out"].includes(todayAttendance.status)
+    ) {
+      return res.status(403).json({
+        success: false,
+        dashboard: "failed",
+        message: "Punch-in required to access dashboard",
+      });
+    }
+
+    const [hr, employees, pendingLeaves] = await Promise.all([
       User.findById(userId).select("-password"),
       User.find({ role: "employee" }).select("-password"),
       Leave.countDocuments({ status: "pending" }),
-      Attendance.findOne({ userId, date, month, year }),
     ]);
 
     res.status(200).json({
       success: true,
+      dashboard: "success",
       profile: hr,
       employees,
       todayAttendance: todayAttendance || null,
@@ -173,6 +203,7 @@ const getHrDashboard = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
+      dashboard: "failed",
       message: error.message || "Server error",
     });
   }
