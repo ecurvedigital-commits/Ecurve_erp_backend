@@ -13,7 +13,16 @@ const transporter = nodemailer.createTransport({
 
 const createInvoice = async (req, res) => {
   try {
-    const { customerName, customerEmail, customerAddress, invoiceDate, dueDate, items } = req.body;
+    const {
+      customerName,
+      customerEmail,
+      customerAddress,
+      accountNumber,
+      upiId,
+      invoiceDate,
+      dueDate,
+      items,
+    } = req.body;
 
     if (!customerName || !customerEmail || !items || items.length === 0) {
       return res.status(400).json({
@@ -22,7 +31,10 @@ const createInvoice = async (req, res) => {
       });
     }
 
-    const totalAmount = items.reduce((acc, item) => acc + (parseFloat(item.price) || 0), 0);
+    const totalAmount = items.reduce(
+      (acc, item) => acc + (parseFloat(item.price) || 0),
+      0,
+    );
     const invoiceNumber = `INV-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const newInvoice = await Invoice.create({
@@ -30,6 +42,8 @@ const createInvoice = async (req, res) => {
       customerName,
       customerEmail,
       customerAddress: customerAddress || "",
+      accountNumber: accountNumber || "", // <--- Saved
+      upiId: upiId || "", // <--- Saved
       invoiceDate: invoiceDate || new Date().toISOString().split("T")[0],
       dueDate: dueDate || invoiceDate,
       items,
@@ -70,7 +84,7 @@ const deleteInvoice = async (req, res) => {
   try {
     const { invoiceId } = req.params;
     const invoice = await Invoice.findById(invoiceId);
-    
+
     if (!invoice) {
       return res.status(404).json({
         success: false,
@@ -120,12 +134,24 @@ const sendInvoiceEmail = async (req, res) => {
           <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">${item.label}</td>
           <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; color: #64748b;">${item.account}</td>
           <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: right; font-weight: bold;">₹ ${item.price.toLocaleString("en-IN")}</td>
-        </tr>`
+        </tr>`,
       )
       .join("");
 
+    // Payment Info Section for Email HTML
+    const paymentInfoHtml =
+      invoice.accountNumber || invoice.upiId
+        ? `
+      <div style="margin-top: 20px; padding: 12px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 12px;">
+        <p style="margin: 0 0 6px 0; font-weight: bold; color: #334155;">Payment Information:</p>
+        ${invoice.accountNumber ? `<p style="margin: 2px 0; color: #64748b;"><b>Bank A/C:</b> ${invoice.accountNumber}</p>` : ""}
+        ${invoice.upiId ? `<p style="margin: 2px 0; color: #64748b;"><b>UPI ID:</b> ${invoice.upiId}</p>` : ""}
+      </div>
+    `
+        : "";
+
     const mailOptions = {
-      from: `"${process.env.EMAIL_FROM_NAME || 'EcurveDigital'}" <${process.env.EMAIL_FROM_ADDRESS}>`,
+      from: `"${process.env.EMAIL_FROM_NAME || "EcurveDigital"}" <${process.env.EMAIL_FROM_ADDRESS}>`,
       to: targetEmail,
       subject: `Official Tax Invoice [${invoice.invoiceNumber}] from EcurveDigital`,
       html: `
@@ -148,7 +174,7 @@ const sendInvoiceEmail = async (req, res) => {
             </div>
           </div>
 
-          <table style="width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 20px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 10px;">
             <thead>
               <tr style="background-color: #f8fafc; color: #64748b; text-align: left;">
                 <th style="padding: 10px; border-bottom: 2px solid #e2e8f0;">Description</th>
@@ -161,11 +187,13 @@ const sendInvoiceEmail = async (req, res) => {
             </tbody>
           </table>
 
-          <div style="text-align: right; font-size: 14px; font-weight: bold; margin-bottom: 20px;">
+          <div style="text-align: right; font-size: 14px; font-weight: bold; margin-bottom: 15px;">
             Total Due: <span style="color: #0ea5e9;">₹ ${invoice.totalAmount.toLocaleString("en-IN")}</span>
           </div>
 
-          <p style="font-size: 11px; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 15px; margin-top: 30px;">
+          ${paymentInfoHtml}
+
+          <p style="font-size: 11px; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; paddingTop: 15px; margin-top: 30px;">
             Thank you for your business! This is a system-generated invoice statement from EcurveDigital.
           </p>
         </div>

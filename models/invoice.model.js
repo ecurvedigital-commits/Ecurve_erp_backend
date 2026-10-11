@@ -12,6 +12,8 @@ const invoiceSchema = new mongoose.Schema(
     customerName: { type: String, required: true },
     customerEmail: { type: String, required: true },
     customerAddress: { type: String, default: "" },
+    accountNumber: { type: String, default: "" }, // <--- Naya field added
+    upiId: { type: String, default: "" }, // <--- Naya field added
     invoiceDate: { type: String, required: true },
     dueDate: { type: String, required: true },
     items: [invoiceItemSchema],
