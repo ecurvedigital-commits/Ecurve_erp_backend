@@ -12,10 +12,19 @@ const taskSchema = new mongoose.Schema(
       ref: "User",
       default: null,
     },
+    activeClientId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ActiveClient",
+      default: null,
+    },
+    cost: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     employeeId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
     },
     title: {
       type: String,

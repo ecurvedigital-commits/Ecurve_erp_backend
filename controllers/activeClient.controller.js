@@ -1,4 +1,7 @@
 const ActiveClient = require("../models/activeClient.model");
+const Task = require("../models/task.model");
+const User = require("../models/user.model");
+const mongoose = require("mongoose");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
 const createActiveClientProject = async (req, res) => {
@@ -45,13 +48,116 @@ const getAllActiveClients = async (req, res) => {
       .populate("tasks.assignee", "name email department profilePhoto")
       .populate("submissions.employeeId", "name email department profilePhoto")
       .sort({ createdAt: -1 });
+    const assignedTasks = await Task.find({
+      activeClientId: { $in: projects.map((project) => project._id) },
+    })
+      .populate("trainerId", "name email designation profilePhoto")
+      .populate("assignedBy", "name email role")
+      .sort({ createdAt: -1 });
+
+    const tasksByProject = new Map();
+    for (const task of assignedTasks) {
+      const projectId = task.activeClientId.toString();
+      const tasks = tasksByProject.get(projectId) || [];
+      tasks.push(task);
+      tasksByProject.set(projectId, tasks);
+    }
 
     res.status(200).json({
       success: true,
-      data: projects,
+      data: projects.map((project) => ({
+        ...project.toObject(),
+        assignedTasks: tasksByProject.get(project._id.toString()) || [],
+      })),
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const assignTaskToActiveClient = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const { title, description, cost, trainerId } = req.body;
+
+    if (
+      typeof title !== "string" ||
+      !title.trim() ||
+      typeof description !== "string" ||
+      !description.trim() ||
+      cost === undefined ||
+      cost === null ||
+      !trainerId
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Title, description, cost, and trainerId are required",
+      });
+    }
+
+    const taskCost =
+      typeof cost === "number" ||
+      (typeof cost === "string" && cost.trim() !== "")
+        ? Number(cost)
+        : NaN;
+    if (!Number.isFinite(taskCost) || taskCost < 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Cost must be a non-negative number",
+      });
+    }
+
+    if (
+      !mongoose.isValidObjectId(projectId) ||
+      !mongoose.isValidObjectId(trainerId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid projectId and trainerId are required",
+      });
+    }
+
+    const project = await ActiveClient.findById(projectId);
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Active client project not found",
+      });
+    }
+
+    const trainer = await User.findOne({ _id: trainerId, role: "trainer" });
+    if (!trainer) {
+      return res.status(404).json({
+        success: false,
+        message: "Selected trainer not found",
+      });
+    }
+
+    const task = await Task.create({
+      projectName: project.projectName,
+      activeClientId: project._id,
+      trainerId: trainer._id,
+      title: title.trim(),
+      description: description.trim(),
+      cost: taskCost,
+      assignedBy: req.user.userId,
+    });
+
+    const populatedTask = await Task.findById(task._id)
+      .populate("activeClientId", "clientName projectName")
+      .populate("trainerId", "name email designation profilePhoto")
+      .populate("assignedBy", "name email role");
+
+    return res.status(201).json({
+      success: true,
+      message: "Task assigned to trainer successfully",
+      data: populatedTask,
+    });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -168,6 +274,7 @@ const deleteActiveClientProject = async (req, res) => {
 module.exports = {
   createActiveClientProject,
   getAllActiveClients,
+  assignTaskToActiveClient,
   getEmployeeAssignedProjects,
   submitDailyResponsibility,
   deleteActiveClientProject,

@@ -25,6 +25,7 @@ const getTrainerDashboard = async (req, res) => {
         Task.find({
           $or: [{ assignedTo: trainerId }, { trainerId: trainerId }],
         })
+          .populate("activeClientId", "clientName projectName")
           .populate("assignedBy", "name email role")
           .sort({ createdAt: -1 })
           .limit(5),
@@ -170,6 +171,7 @@ const getTrainerDailyTasks = async (req, res) => {
     const tasks = await Task.find({
       $or: [{ assignedTo: trainerId }, { trainerId: trainerId }],
     })
+      .populate("activeClientId", "clientName projectName")
       .populate("assignedBy", "name email role")
       .sort({ createdAt: -1 });
 
@@ -191,8 +193,14 @@ const updateTaskStatus = async (req, res) => {
     const { taskId } = req.params;
     const { status } = req.body;
 
-    const validStatuses = ["pending", "in-progress", "completed"];
-    if (!status || !validStatuses.includes(status.toLowerCase())) {
+    const statuses = {
+      pending: "Pending",
+      "in-progress": "In Progress",
+      completed: "Completed",
+    };
+    const normalizedStatus =
+      typeof status === "string" ? status.toLowerCase() : "";
+    if (!statuses[normalizedStatus]) {
       return res.status(400).json({
         success: false,
         message: "Valid status is required (pending, in-progress, completed)",
@@ -211,7 +219,7 @@ const updateTaskStatus = async (req, res) => {
       });
     }
 
-    task.status = status.toLowerCase();
+    task.status = statuses[normalizedStatus];
     await task.save();
 
     res.status(200).json({
