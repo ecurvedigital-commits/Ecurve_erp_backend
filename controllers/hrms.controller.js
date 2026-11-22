@@ -261,9 +261,15 @@ const getHrmsMonthlyReport = async (req, res) => {
     const unpaidLeaveDays = leavesCount - paidCasualLeaveDays;
     const unpaidDays =
       absentCount + halfDayCount * 0.5 + unpaidLeaveDays;
-    const deduction = Math.round(unpaidDays * perDayRate);
+    const sundayDeductionDays = absentCount > 3 ? weekendsCount : 0;
+    const sundayDeduction = Math.round(sundayDeductionDays * perDayRate);
+    const regularDeduction = Math.round(unpaidDays * perDayRate);
+    const deduction = regularDeduction + sundayDeduction;
     const totalEarnedSalary = Math.max(0, Math.round(baseSalary - deduction));
-    const payableDays = Math.max(0, daysInMonth - unpaidDays);
+    const payableDays = Math.max(
+      0,
+      daysInMonth - unpaidDays - sundayDeductionDays,
+    );
 
     const nameParts = (user.name || "E").trim().split(" ");
     const avatar =
@@ -295,10 +301,13 @@ const getHrmsMonthlyReport = async (req, res) => {
           weekends: weekendsCount,
           present: presentCount,
           absent: absentCount,
+          unapprovedAbsenceDays: absentCount,
           halfDay: halfDayCount,
           leaves: leavesCount,
           paidCasualLeaveDays,
           unpaidLeaveDays,
+          sundayDeductionTriggered: sundayDeductionDays > 0,
+          sundayDeductionDays,
         },
         leaveQuota,
         salary: {
@@ -307,6 +316,8 @@ const getHrmsMonthlyReport = async (req, res) => {
           payableDays,
           totalEarnedSalary,
           deduction,
+          regularDeduction,
+          sundayDeduction,
           paidCasualLeaveDays,
         },
         calendar,
@@ -388,6 +399,9 @@ const getHrmsYearlyReport = async (req, res) => {
     let totalYearHalfDays = 0;
     let totalYearLeaves = 0;
     let totalYearPaidCasualLeaveDays = 0;
+    let totalYearSundayDeduction = 0;
+    let totalYearSundayDeductionDays = 0;
+    const reportToday = new Date();
 
     const monthlyBreakdown = MONTH_NAMES.map((mName, mIdx) => {
       const records = attendanceByMonth[mName] || [];
@@ -406,6 +420,7 @@ const getHrmsYearlyReport = async (req, res) => {
       let paidCasualLeaveDays = 0;
       let unpaidLeaveDays = 0;
       let absent = 0;
+      let unapprovedAbsenceDays = 0;
 
       for (let d = 1; d <= daysInMonth; d++) {
         if (new Date(yearNum, mIdx, d).getDay() === 0) {
@@ -434,14 +449,30 @@ const getHrmsYearlyReport = async (req, res) => {
           }
         } else {
           absent++;
+          const isFutureDate =
+            yearNum > reportToday.getFullYear() ||
+            (yearNum === reportToday.getFullYear() &&
+              (mIdx > reportToday.getMonth() ||
+                (mIdx === reportToday.getMonth() &&
+                  d > reportToday.getDate())));
+          if (!isFutureDate) {
+            unapprovedAbsenceDays++;
+          }
         }
       }
 
       const perDayRate = daysInMonth > 0 ? baseSalary / daysInMonth : 0;
       const unpaidDays = absent + halfDay * 0.5 + unpaidLeaveDays;
-      const deduction = Math.round(unpaidDays * perDayRate);
+      const sundayDeductionDays =
+        unapprovedAbsenceDays > 3 ? weekends : 0;
+      const sundayDeduction = Math.round(sundayDeductionDays * perDayRate);
+      const regularDeduction = Math.round(unpaidDays * perDayRate);
+      const deduction = regularDeduction + sundayDeduction;
       const earnedSalary = Math.max(0, Math.round(baseSalary - deduction));
-      const payableDays = Math.max(0, daysInMonth - unpaidDays);
+      const payableDays = Math.max(
+        0,
+        daysInMonth - unpaidDays - sundayDeductionDays,
+      );
 
       totalYearSalary += earnedSalary;
       totalYearPresent += present;
@@ -449,6 +480,8 @@ const getHrmsYearlyReport = async (req, res) => {
       totalYearHalfDays += halfDay;
       totalYearLeaves += leaves;
       totalYearPaidCasualLeaveDays += paidCasualLeaveDays;
+      totalYearSundayDeduction += sundayDeduction;
+      totalYearSundayDeductionDays += sundayDeductionDays;
 
       const leaveQuota = getCasualLeaveQuota(
         yearlyLeaves,
@@ -463,6 +496,7 @@ const getHrmsYearlyReport = async (req, res) => {
         daysInMonth,
         present,
         absent,
+        unapprovedAbsenceDays,
         halfDay,
         leaves,
         paidCasualLeaveDays,
@@ -471,6 +505,10 @@ const getHrmsYearlyReport = async (req, res) => {
         payableDays,
         earnedSalary,
         deduction,
+        regularDeduction,
+        sundayDeduction,
+        sundayDeductionDays,
+        sundayDeductionTriggered: sundayDeductionDays > 0,
         leaveQuota,
       };
     });
@@ -501,6 +539,8 @@ const getHrmsYearlyReport = async (req, res) => {
           totalYearHalfDays,
           totalYearLeaves,
           totalYearPaidCasualLeaveDays,
+          totalYearSundayDeduction,
+          totalYearSundayDeductionDays,
         },
         months: monthlyBreakdown,
       },
