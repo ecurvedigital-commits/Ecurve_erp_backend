@@ -186,6 +186,51 @@ const getTrainerDailyTasks = async (req, res) => {
   }
 };
 
+const getTrainerTaskSubmissions = async (req, res) => {
+  try {
+    const tasks = await Task.find({
+      trainerId: req.user.userId,
+      "submissions.0": { $exists: true },
+    })
+      .populate("activeClientId", "clientName projectName monthYear")
+      .populate("submissions.employeeId", "name email designation profilePhoto")
+      .sort({ updatedAt: -1 });
+
+    const submissions = tasks
+      .flatMap((task) =>
+        task.submissions.map((submission) => ({
+          submissionId: submission._id,
+          taskId: task._id,
+          title: task.title,
+          projectName: task.projectName,
+          activeClient: task.activeClientId,
+          employee: submission.employeeId,
+          description: submission.description,
+          imageUrl: submission.imageUrl,
+          submittedAt: submission.submittedAt,
+          deadline: task.dueDate,
+          taskStatus: task.status,
+        })),
+      )
+      .sort(
+        (first, second) =>
+          new Date(second.submittedAt).getTime() -
+          new Date(first.submittedAt).getTime(),
+      );
+
+    return res.status(200).json({
+      success: true,
+      total: submissions.length,
+      submissions,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const assignTaskToEmployee = async (req, res) => {
   try {
     const { taskId } = req.params;
@@ -296,6 +341,7 @@ module.exports = {
   getEmployeesList,
   assignProjectToEmployees,
   getTrainerDailyTasks,
+  getTrainerTaskSubmissions,
   assignTaskToEmployee,
   updateTaskStatus,
 };
