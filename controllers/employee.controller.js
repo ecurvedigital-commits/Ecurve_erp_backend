@@ -7,6 +7,117 @@ const Task = require("../models/task.model");
 const Salary = require("../models/salary");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
+const getIndiaDate = () => {
+  const dateParts = {};
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      dateParts[part.type] = part.value;
+    }
+  }
+
+  return `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+};
+
+const isValidDateOnly = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const parsedDate = new Date(`${value}T00:00:00.000Z`);
+  return (
+    !Number.isNaN(parsedDate.getTime()) &&
+    parsedDate.toISOString().slice(0, 10) === value
+  );
+};
+
+const getEmployeeTaskSubmissions = async (req, res) => {
+  try {
+    const requestedDate = req.query.date;
+    const submissionDate =
+      requestedDate === undefined ? getIndiaDate() : requestedDate;
+
+    if (!isValidDateOnly(submissionDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "date must be a valid YYYY-MM-DD date",
+      });
+    }
+
+    const startDate = new Date(`${submissionDate}T00:00:00+05:30`);
+    const endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000);
+    const tasks = await Task.find({
+      submissions: {
+        $elemMatch: {
+          employeeId: req.user.userId,
+          submittedAt: { $gte: startDate, $lt: endDate },
+        },
+      },
+    })
+      .populate("activeClientId", "clientName projectName monthYear")
+      .populate("trainerId", "name email")
+      .populate("submissions.employeeId", "name email")
+      .sort({ updatedAt: -1 });
+
+    const submissions = [];
+    for (const task of tasks) {
+      for (const submission of task.submissions) {
+        const submitterId =
+          submission.employeeId && submission.employeeId._id
+            ? submission.employeeId._id.toString()
+            : submission.employeeId.toString();
+        const submittedAt = new Date(submission.submittedAt);
+
+        if (
+          submitterId !== req.user.userId ||
+          submittedAt < startDate ||
+          submittedAt >= endDate
+        ) {
+          continue;
+        }
+
+        submissions.push({
+          submissionId: submission._id,
+          taskId: task._id,
+          title: task.title,
+          projectName: task.projectName,
+          activeClient: task.activeClientId,
+          trainer: task.trainerId,
+          description: submission.description,
+          imageUrl: submission.imageUrl,
+          submittedAt: submission.submittedAt,
+          deadline: task.dueDate,
+          taskStatus: task.status,
+        });
+      }
+    }
+
+    submissions.sort(
+      (first, second) =>
+        new Date(second.submittedAt).getTime() -
+        new Date(first.submittedAt).getTime(),
+    );
+
+    return res.status(200).json({
+      success: true,
+      date: submissionDate,
+      total: submissions.length,
+      submissions,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const loginEmployee = async (req, res) => {
   try {
     const { email, password } = req.body || {};
@@ -294,6 +405,7 @@ const getMyTasks = async (req, res) => {
 
 module.exports = {
   loginEmployee,
+  getEmployeeTaskSubmissions,
   getEmployeeDashboard,
   getEmployeeProfile,
   getMySalary,

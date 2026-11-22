@@ -1,6 +1,7 @@
 const express = require("express");
 const {
   loginEmployee,
+  getEmployeeTaskSubmissions,
   getEmployeeDashboard,
   getEmployeeProfile,
   getMySalary,
@@ -22,6 +23,7 @@ router.use(authMiddleware, authorizeRoles("employee", "admin"));
 router.get("/dashboard", getEmployeeDashboard);
 router.get("/profile", getEmployeeProfile);
 router.get("/salary", getMySalary);
+router.get("/task-submissions", getEmployeeTaskSubmissions);
 
 router.post("/leaves/apply", upload.none(), applyLeave);
 router.get("/leaves", getMyLeaves);
