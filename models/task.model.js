@@ -19,6 +19,25 @@ const workSubmissionSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  reviewStatus: {
+    type: String,
+    enum: ["Pending", "Accepted", "Rejected"],
+    default: "Pending",
+  },
+  reviewedAt: {
+    type: Date,
+    default: null,
+  },
+  reviewedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+  },
+  reviewComment: {
+    type: String,
+    trim: true,
+    default: "",
+  },
 });
 
 const taskSchema = new mongoose.Schema(

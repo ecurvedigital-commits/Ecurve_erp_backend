@@ -7,6 +7,7 @@ const {
   assignProjectToEmployees,
   getTrainerDailyTasks,
   getTrainerTaskSubmissions,
+  reviewTaskSubmission,
   assignTaskToEmployee,
   updateTaskStatus,
 } = require("../controllers/trainer.controller");
@@ -27,6 +28,11 @@ router.get(
   "/task-submissions",
   authorizeRoles("trainer"),
   getTrainerTaskSubmissions,
+);
+router.patch(
+  "/task-submissions/:submissionId/review",
+  authorizeRoles("trainer"),
+  reviewTaskSubmission,
 );
 router.patch(
   "/tasks/:taskId/assign-employee",

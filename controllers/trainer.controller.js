@@ -208,6 +208,9 @@ const getTrainerTaskSubmissions = async (req, res) => {
           description: submission.description,
           imageUrl: submission.imageUrl,
           submittedAt: submission.submittedAt,
+          reviewStatus: submission.reviewStatus,
+          reviewedAt: submission.reviewedAt,
+          reviewComment: submission.reviewComment,
           deadline: task.dueDate,
           taskStatus: task.status,
         })),
@@ -222,6 +225,87 @@ const getTrainerTaskSubmissions = async (req, res) => {
       success: true,
       total: submissions.length,
       submissions,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const reviewTaskSubmission = async (req, res) => {
+  try {
+    const { submissionId } = req.params;
+    const { status, comment } = req.body;
+
+    if (!mongoose.isValidObjectId(submissionId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid submissionId is required",
+      });
+    }
+
+    const reviewStatuses = {
+      accepted: "Accepted",
+      rejected: "Rejected",
+    };
+    const normalizedStatus =
+      typeof status === "string" ? status.toLowerCase() : "";
+    if (!reviewStatuses[normalizedStatus]) {
+      return res.status(400).json({
+        success: false,
+        message: "status must be Accepted or Rejected",
+      });
+    }
+
+    if (comment !== undefined && typeof comment !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "comment must be a string",
+      });
+    }
+
+    const task = await Task.findOne({
+      trainerId: req.user.userId,
+      "submissions._id": submissionId,
+    });
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Submission not found on your assigned tasks",
+      });
+    }
+
+    const submission = task.submissions.id(submissionId);
+    if (!submission) {
+      return res.status(404).json({
+        success: false,
+        message: "Submission not found",
+      });
+    }
+
+    submission.reviewStatus = reviewStatuses[normalizedStatus];
+    submission.reviewedAt = new Date();
+    submission.reviewedBy = req.user.userId;
+    submission.reviewComment = comment ? comment.trim() : "";
+    await task.save();
+
+    const updatedTask = await Task.findById(task._id)
+      .populate("activeClientId", "clientName projectName monthYear")
+      .populate("employeeId", "name email")
+      .populate("submissions.employeeId", "name email")
+      .populate("submissions.reviewedBy", "name email");
+    const updatedSubmission = updatedTask.submissions.id(submissionId);
+
+    return res.status(200).json({
+      success: true,
+      message: `Submission ${submission.reviewStatus.toLowerCase()} successfully`,
+      data: {
+        taskId: updatedTask._id,
+        title: updatedTask.title,
+        submission: updatedSubmission,
+      },
     });
   } catch (error) {
     return res.status(500).json({
@@ -342,6 +426,7 @@ module.exports = {
   assignProjectToEmployees,
   getTrainerDailyTasks,
   getTrainerTaskSubmissions,
+  reviewTaskSubmission,
   assignTaskToEmployee,
   updateTaskStatus,
 };

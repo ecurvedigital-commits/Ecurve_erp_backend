@@ -92,6 +92,9 @@ const getEmployeeTaskSubmissions = async (req, res) => {
           description: submission.description,
           imageUrl: submission.imageUrl,
           submittedAt: submission.submittedAt,
+          reviewStatus: submission.reviewStatus,
+          reviewedAt: submission.reviewedAt,
+          reviewComment: submission.reviewComment,
           deadline: task.dueDate,
           taskStatus: task.status,
         });
@@ -388,6 +391,7 @@ const getMyTasks = async (req, res) => {
       .populate("trainerId", "name email designation profilePhoto")
       .populate("assignedBy", "name email role")
       .populate("submissions.employeeId", "name email")
+      .populate("submissions.reviewedBy", "name email")
       .sort({ createdAt: -1 });
 
     res.status(200).json({
