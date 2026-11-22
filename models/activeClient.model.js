@@ -21,8 +21,6 @@ const activeClientSchema = new mongoose.Schema(
     clientName: { type: String, required: true },
     projectName: { type: String, required: true },
     description: { type: String },
-    startDate: { type: String },
-    endDate: { type: String },
     monthYear: { type: String, required: true },
     tasks: [taskSchema],
     submissions: [

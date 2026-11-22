@@ -21,8 +21,6 @@ const createActiveClientProject = async (req, res) => {
   try {
     const {
       clientProjectId,
-      startDate,
-      endDate,
       projectDescription,
       title,
       taskDescription,
@@ -41,22 +39,10 @@ const createActiveClientProject = async (req, res) => {
       });
     }
 
-    if (
-      !isValidDateOnly(startDate) ||
-      !isValidDateOnly(endDate) ||
-      !isValidDateOnly(deadline)
-    ) {
+    if (!isValidDateOnly(deadline)) {
       return res.status(400).json({
         success: false,
-        message:
-          "Start date, end date, and task deadline must be valid YYYY-MM-DD dates",
-      });
-    }
-
-    if (endDate < startDate) {
-      return res.status(400).json({
-        success: false,
-        message: "End date cannot be before start date",
+        message: "Deadline must be a valid YYYY-MM-DD date",
       });
     }
 
@@ -109,19 +95,17 @@ const createActiveClientProject = async (req, res) => {
       });
     }
 
-    const start = new Date(`${startDate}T00:00:00.000Z`);
-    const monthYear = `${start.toLocaleString("en-US", {
+    const deadlineDate = new Date(`${deadline}T00:00:00.000Z`);
+    const monthYear = `${deadlineDate.toLocaleString("en-US", {
       month: "long",
       timeZone: "UTC",
-    })} ${start.getUTCFullYear()}`;
+    })} ${deadlineDate.getUTCFullYear()}`;
 
     const newProject = await ActiveClient.create({
       clientProjectId: clientProject._id,
       clientName: clientProject.clientName,
       projectName: clientProject.projectName,
       description: projectDescription.trim(),
-      startDate,
-      endDate,
       monthYear,
     });
 
@@ -147,7 +131,7 @@ const createActiveClientProject = async (req, res) => {
         .select("-tasks")
         .populate("clientProjectId", "clientName projectName"),
       Task.findById(task._id)
-        .populate("activeClientId", "clientName projectName startDate endDate")
+        .populate("activeClientId", "clientName projectName monthYear")
         .populate("trainerId", "name email designation profilePhoto")
         .populate("assignedBy", "name email role"),
     ]);
