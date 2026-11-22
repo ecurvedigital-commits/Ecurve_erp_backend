@@ -2,6 +2,10 @@ const Leave = require("../models/leave.model");
 const User = require("../models/user.model");
 const mongoose = require("mongoose");
 
+const isCasualLeaveType = (leaveType) =>
+  typeof leaveType === "string" &&
+  ["cl", "casual leave"].includes(leaveType.trim().toLowerCase());
+
 const getCurrentMonth = () => {
   const dateParts = {};
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -182,10 +186,14 @@ const updateLeaveStatus = async (req, res) => {
     const { leaveId } = req.params;
     const { status, remarks } = req.body;
 
-    if (!["approved", "rejected"].includes(status)) {
+    if (
+      !mongoose.isValidObjectId(leaveId) ||
+      !["approved", "rejected"].includes(status)
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Status must be either 'approved' or 'rejected'",
+        message:
+          "A valid leaveId and status ('approved' or 'rejected') are required",
       });
     }
 
@@ -195,6 +203,39 @@ const updateLeaveStatus = async (req, res) => {
         success: false,
         message: "Leave request not found",
       });
+    }
+
+    if (status === "approved" && isCasualLeaveType(leave.leaveType)) {
+      if (leave.startDate.toISOString().slice(0, 10) !==
+        leave.endDate.toISOString().slice(0, 10)) {
+        return res.status(409).json({
+          success: false,
+          message: "Casual Leave is limited to one day per month",
+        });
+      }
+
+      const startDate = new Date(leave.startDate);
+      const monthStart = new Date(
+        Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), 1),
+      );
+      const nextMonthStart = new Date(
+        Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + 1, 1),
+      );
+      const existingApprovedCasualLeave = await Leave.findOne({
+        _id: { $ne: leave._id },
+        employeeId: leave.employeeId,
+        leaveType: { $regex: /^(cl|casual leave)$/i },
+        status: "approved",
+        startDate: { $lt: nextMonthStart },
+        endDate: { $gte: monthStart },
+      });
+
+      if (existingApprovedCasualLeave) {
+        return res.status(409).json({
+          success: false,
+          message: "Employee already has an approved Casual Leave this month",
+        });
+      }
     }
 
     leave.status = status;

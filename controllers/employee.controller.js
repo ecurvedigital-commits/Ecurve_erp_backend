@@ -37,6 +37,9 @@ const isValidDateOnly = (value) => {
   );
 };
 
+const isCasualLeaveType = (leaveType) =>
+  ["cl", "casual leave"].includes(leaveType.trim().toLowerCase());
+
 const getEmployeeTaskSubmissions = async (req, res) => {
   try {
     const requestedDate = req.query.date;
@@ -288,9 +291,41 @@ const applyLeave = async (req, res) => {
       });
     }
 
+    const normalizedLeaveType = isCasualLeaveType(leaveType)
+      ? "Casual Leave"
+      : leaveType.trim();
+
+    if (normalizedLeaveType === "Casual Leave") {
+      if (startDate !== endDate) {
+        return res.status(400).json({
+          success: false,
+          message: "Casual Leave is limited to one day per month",
+        });
+      }
+
+      const [year, month] = startDate.split("-").map(Number);
+      const monthStart = new Date(Date.UTC(year, month - 1, 1));
+      const nextMonthStart = new Date(Date.UTC(year, month, 1));
+      const existingCasualLeave = await Leave.findOne({
+        employeeId: req.user.userId,
+        leaveType: { $regex: /^(cl|casual leave)$/i },
+        status: { $in: ["pending", "approved"] },
+        startDate: { $lt: nextMonthStart },
+        endDate: { $gte: monthStart },
+      });
+
+      if (existingCasualLeave) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "One Casual Leave request is allowed per month; an existing request is pending or approved",
+        });
+      }
+    }
+
     const newLeave = await Leave.create({
       employeeId: req.user.userId,
-      leaveType: leaveType.trim(),
+      leaveType: normalizedLeaveType,
       startDate: new Date(`${startDate}T00:00:00.000Z`),
       endDate: new Date(`${endDate}T00:00:00.000Z`),
       reason: reason.trim(),
