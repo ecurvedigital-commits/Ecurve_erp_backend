@@ -266,14 +266,22 @@ const applyLeave = async (req, res) => {
   try {
     const { leaveType, startDate, endDate, reason } = req.body;
 
-    if (!leaveType || !startDate || !endDate || !reason) {
+    if (
+      typeof leaveType !== "string" ||
+      !leaveType.trim() ||
+      typeof reason !== "string" ||
+      !reason.trim() ||
+      !isValidDateOnly(startDate) ||
+      !isValidDateOnly(endDate)
+    ) {
       return res.status(400).json({
         success: false,
-        message: "leaveType, startDate, endDate and reason are required",
+        message:
+          "leaveType, reason, and valid startDate/endDate (YYYY-MM-DD) are required",
       });
     }
 
-    if (new Date(startDate) > new Date(endDate)) {
+    if (startDate > endDate) {
       return res.status(400).json({
         success: false,
         message: "startDate cannot be greater than endDate",
@@ -282,10 +290,10 @@ const applyLeave = async (req, res) => {
 
     const newLeave = await Leave.create({
       employeeId: req.user.userId,
-      leaveType,
-      startDate,
-      endDate,
-      reason,
+      leaveType: leaveType.trim(),
+      startDate: new Date(`${startDate}T00:00:00.000Z`),
+      endDate: new Date(`${endDate}T00:00:00.000Z`),
+      reason: reason.trim(),
       status: "pending",
     });
 

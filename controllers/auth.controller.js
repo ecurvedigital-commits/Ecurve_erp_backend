@@ -15,7 +15,7 @@ const registerAdmin = async (req, res) => {
     } = req.body;
 
     if (!name || !email || !password) {
-      return res.status(400).json({
+      return res.sstatus(400).json({
         success: false,
         message: "Name, email and password are required",
       });

@@ -289,6 +289,9 @@ const reviewTaskSubmission = async (req, res) => {
     submission.reviewedAt = new Date();
     submission.reviewedBy = req.user.userId;
     submission.reviewComment = comment ? comment.trim() : "";
+    if (submission.reviewStatus === "Accepted") {
+      task.status = "Completed";
+    }
     await task.save();
 
     const updatedTask = await Task.findById(task._id)

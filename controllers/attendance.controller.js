@@ -1,4 +1,5 @@
 const Attendance = require("../models/attendance.model");
+const Leave = require("../models/leave.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
 const getISTDetails = (date = new Date()) => {
@@ -12,6 +13,9 @@ const getISTDetails = (date = new Date()) => {
   });
   const day = date.toLocaleDateString("en-US", { timeZone, weekday: "long" });
   const month = date.toLocaleDateString("en-US", { timeZone, month: "long" });
+  const monthNumber = Number(
+    date.toLocaleDateString("en-US", { timeZone, month: "numeric" }),
+  );
   const dateNum = Number(
     date.toLocaleDateString("en-US", { timeZone, day: "numeric" }),
   );
@@ -19,7 +23,15 @@ const getISTDetails = (date = new Date()) => {
     date.toLocaleDateString("en-US", { timeZone, year: "numeric" }),
   );
   const fullDateString = `${day}, ${month} ${dateNum}, ${year}`;
-  return { time, day, date: dateNum, month, year, fullDateString };
+  return {
+    time,
+    day,
+    date: dateNum,
+    month,
+    monthNumber,
+    year,
+    fullDateString,
+  };
 };
 
 const punchIn = async (req, res) => {
@@ -116,9 +128,47 @@ const punchOut = async (req, res) => {
 const getTodayAttendance = async (req, res) => {
   try {
     const userId = req.user.userId || req.user._id || req.user.id;
-    const { date, month, year } = getISTDetails();
+    const { date, month, monthNumber, year, day, fullDateString } =
+      getISTDetails();
     const attendance = await Attendance.findOne({ userId, date, month, year });
-    res.status(200).json({ success: true, data: attendance || null });
+    if (attendance) {
+      return res.status(200).json({ success: true, data: attendance });
+    }
+
+    const attendanceDate = new Date(Date.UTC(year, monthNumber - 1, date));
+    const approvedLeave = await Leave.findOne({
+      employeeId: userId,
+      status: "approved",
+      startDate: { $lte: attendanceDate },
+      endDate: { $gte: attendanceDate },
+    }).populate("reviewedBy", "name email role");
+
+    if (!approvedLeave) {
+      return res.status(200).json({ success: true, data: null });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        _id: approvedLeave._id,
+        userId,
+        status: "approved",
+        recordType: "leave",
+        leaveId: approvedLeave._id,
+        leaveType: approvedLeave.leaveType,
+        reason: approvedLeave.reason,
+        startDate: approvedLeave.startDate,
+        endDate: approvedLeave.endDate,
+        reviewedBy: approvedLeave.reviewedBy,
+        reviewedRole: approvedLeave.reviewedRole,
+        reviewRemarks: approvedLeave.reviewRemarks,
+        day,
+        date,
+        month,
+        year,
+        fullDateString,
+      },
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -134,16 +184,139 @@ const getAttendanceRecords = async (req, res) => {
     const { view = "daily", date, month, year, role, department } = req.query;
     const now = new Date();
     const current = getISTDetails(now);
-    let filter = {
-      date: date ? Number(date) : current.date,
-      month: month || current.month,
-      year: year ? Number(year) : current.year,
+    const selectedMonth = month || current.month;
+    const monthNumber = [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
+    ].indexOf(selectedMonth) + 1;
+    const selectedYear = year ? Number(year) : current.year;
+    const selectedDate = date ? Number(date) : current.date;
+    const selectedDateValue = new Date(
+      Date.UTC(selectedYear, monthNumber - 1, selectedDate),
+    );
+
+    if (
+      !monthNumber ||
+      !Number.isInteger(selectedYear) ||
+      (view !== "monthly" &&
+        (!Number.isInteger(selectedDate) ||
+          selectedDate < 1 ||
+          selectedDate > 31 ||
+          selectedDateValue.getUTCMonth() !== monthNumber - 1 ||
+          selectedDateValue.getUTCDate() !== selectedDate))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid attendance date, month, or year",
+      });
+    }
+
+    const filter = {
+      month: selectedMonth,
+      year: selectedYear,
     };
-    if (view === "monthly") delete filter.date;
+    if (view !== "monthly") {
+      filter.date = selectedDate;
+    }
 
     let records = await Attendance.find(filter)
       .populate("userId", "name email role department")
       .sort({ createdAt: -1 });
+
+    const periodStart =
+      view === "monthly"
+        ? new Date(Date.UTC(selectedYear, monthNumber - 1, 1))
+        : new Date(Date.UTC(selectedYear, monthNumber - 1, selectedDate));
+    const periodEnd =
+      view === "monthly"
+        ? new Date(Date.UTC(selectedYear, monthNumber, 0))
+        : periodStart;
+    const approvedLeaves = await Leave.find({
+      status: "approved",
+      startDate: { $lte: periodEnd },
+      endDate: { $gte: periodStart },
+    })
+      .populate("employeeId", "name email role department")
+      .populate("reviewedBy", "name email role");
+
+    const attendanceKeys = new Set(
+      records.map((record) => {
+        const recordUserId =
+          record.userId && record.userId._id
+            ? record.userId._id.toString()
+            : record.userId.toString();
+        return `${recordUserId}-${record.year}-${record.month}-${record.date}`;
+      }),
+    );
+
+    for (const leave of approvedLeaves) {
+      const employee = leave.employeeId;
+      if (!employee) {
+        continue;
+      }
+
+      if (
+        (role && employee.role !== role) ||
+        (department && employee.department !== department)
+      ) {
+        continue;
+      }
+
+      const leaveStart = new Date(leave.startDate);
+      const leaveEnd = new Date(leave.endDate);
+      const firstDay = new Date(
+        Math.max(leaveStart.getTime(), periodStart.getTime()),
+      );
+      const lastDay = new Date(
+        Math.min(leaveEnd.getTime(), periodEnd.getTime()),
+      );
+
+      for (
+        let dayTimestamp = firstDay.getTime();
+        dayTimestamp <= lastDay.getTime();
+        dayTimestamp += 24 * 60 * 60 * 1000
+      ) {
+        const dateDetails = getISTDetails(
+          new Date(dayTimestamp + 12 * 60 * 60 * 1000),
+        );
+        const attendanceKey = `${employee._id}-${dateDetails.year}-${dateDetails.month}-${dateDetails.date}`;
+        if (attendanceKeys.has(attendanceKey)) {
+          continue;
+        }
+
+        attendanceKeys.add(attendanceKey);
+        records.push({
+          _id: `leave-${leave._id}-${dateDetails.year}-${dateDetails.monthNumber}-${dateDetails.date}`,
+          userId: employee,
+          status: "approved",
+          recordType: "leave",
+          leaveId: leave._id,
+          leaveType: leave.leaveType,
+          reason: leave.reason,
+          startDate: leave.startDate,
+          endDate: leave.endDate,
+          reviewedBy: leave.reviewedBy,
+          reviewedRole: leave.reviewedRole,
+          reviewRemarks: leave.reviewRemarks,
+          day: dateDetails.day,
+          date: dateDetails.date,
+          month: dateDetails.month,
+          year: dateDetails.year,
+          fullDateString: dateDetails.fullDateString,
+        });
+      }
+    }
+
     if (role) records = records.filter((item) => item.userId?.role === role);
     if (department)
       records = records.filter(
