@@ -6,6 +6,11 @@ const Leave = require("../models/leave.model");
 const Task = require("../models/task.model");
 const Salary = require("../models/salary");
 const { uploadToCloudinary } = require("../config/cloudinary");
+const {
+  getCasualLeaveQuota,
+  getLeaveDaysInMonth,
+  isCasualLeaveType,
+} = require("../utils/casualLeaveQuota");
 
 const getIndiaDate = () => {
   const dateParts = {};
@@ -36,9 +41,6 @@ const isValidDateOnly = (value) => {
     parsedDate.toISOString().slice(0, 10) === value
   );
 };
-
-const isCasualLeaveType = (leaveType) =>
-  ["cl", "casual leave"].includes(leaveType.trim().toLowerCase());
 
 const getEmployeeTaskSubmissions = async (req, res) => {
   try {
@@ -299,28 +301,80 @@ const applyLeave = async (req, res) => {
       if (startDate !== endDate) {
         return res.status(400).json({
           success: false,
-          message: "Casual Leave is limited to one day per month",
+          message: "Each Casual Leave request must be for one day",
         });
       }
 
       const [year, month] = startDate.split("-").map(Number);
-      const monthStart = new Date(Date.UTC(year, month - 1, 1));
       const nextMonthStart = new Date(Date.UTC(year, month, 1));
-      const existingCasualLeave = await Leave.findOne({
-        employeeId: req.user.userId,
-        leaveType: { $regex: /^(cl|casual leave)$/i },
-        status: { $in: ["pending", "approved"] },
-        startDate: { $lt: nextMonthStart },
-        endDate: { $gte: monthStart },
-      });
+      const [employee, casualLeaveHistory] = await Promise.all([
+        User.findById(req.user.userId).select("createdAt").lean(),
+        Leave.find({
+          employeeId: req.user.userId,
+          startDate: { $lt: nextMonthStart },
+        }).lean(),
+      ]);
 
-      if (existingCasualLeave) {
-        return res.status(409).json({
+      if (!employee) {
+        return res.status(404).json({
           success: false,
-          message:
-            "One Casual Leave request is allowed per month; an existing request is pending or approved",
+          message: "Employee not found",
         });
       }
+
+      const leaveQuota = getCasualLeaveQuota(
+        casualLeaveHistory,
+        year,
+        month - 1,
+        employee.createdAt,
+      );
+      const duplicateDate = casualLeaveHistory.some(
+        (leave) =>
+          isCasualLeaveType(leave.leaveType) &&
+          ["pending", "approved"].includes(leave.status) &&
+          getLeaveDaysInMonth(leave, year, month - 1).includes(
+            Number(startDate.slice(-2)),
+          ),
+      );
+
+      if (duplicateDate) {
+        return res.status(409).json({
+          success: false,
+          message: "A Casual Leave request already exists for this date",
+          leaveQuota,
+        });
+      }
+
+      if (leaveQuota.casualLeaveRemaining < 1) {
+        return res.status(409).json({
+          success: false,
+          message: "No Casual Leave balance is available for this month",
+          leaveQuota,
+        });
+      }
+
+      const newLeave = await Leave.create({
+        employeeId: req.user.userId,
+        leaveType: normalizedLeaveType,
+        startDate: new Date(`${startDate}T00:00:00.000Z`),
+        endDate: new Date(`${endDate}T00:00:00.000Z`),
+        reason: reason.trim(),
+        status: "pending",
+      });
+
+      const updatedLeaveQuota = getCasualLeaveQuota(
+        [...casualLeaveHistory, newLeave],
+        year,
+        month - 1,
+        employee.createdAt,
+      );
+
+      return res.status(201).json({
+        success: true,
+        message: "Leave application submitted successfully. Status: PENDING",
+        leave: newLeave,
+        leaveQuota: updatedLeaveQuota,
+      });
     }
 
     const newLeave = await Leave.create({
@@ -347,13 +401,38 @@ const applyLeave = async (req, res) => {
 
 const getMyLeaves = async (req, res) => {
   try {
-    const leaves = await Leave.find({ employeeId: req.user.userId })
-      .populate("reviewedBy", "name email role")
-      .sort({ createdAt: -1 });
+    const [leaves, employee] = await Promise.all([
+      Leave.find({ employeeId: req.user.userId })
+        .populate("reviewedBy", "name email role")
+        .sort({ createdAt: -1 }),
+      User.findById(req.user.userId).select("createdAt").lean(),
+    ]);
+
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        message: "Employee not found",
+      });
+    }
+
+    const [year, month] = getIndiaDate()
+      .split("-")
+      .slice(0, 2)
+      .map(Number);
+    const leaveQuota = getCasualLeaveQuota(
+      leaves,
+      year,
+      month - 1,
+      employee.createdAt,
+    );
 
     res.status(200).json({
       success: true,
       total: leaves.length,
+      leaveQuota: {
+        month: `${year}-${String(month).padStart(2, "0")}`,
+        ...leaveQuota,
+      },
       leaves,
     });
   } catch (error) {

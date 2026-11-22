@@ -1,10 +1,10 @@
 const Leave = require("../models/leave.model");
 const User = require("../models/user.model");
 const mongoose = require("mongoose");
-
-const isCasualLeaveType = (leaveType) =>
-  typeof leaveType === "string" &&
-  ["cl", "casual leave"].includes(leaveType.trim().toLowerCase());
+const {
+  getCasualLeaveQuota,
+  isCasualLeaveType,
+} = require("../utils/casualLeaveQuota");
 
 const getCurrentMonth = () => {
   const dateParts = {};
@@ -210,30 +210,34 @@ const updateLeaveStatus = async (req, res) => {
         leave.endDate.toISOString().slice(0, 10)) {
         return res.status(409).json({
           success: false,
-          message: "Casual Leave is limited to one day per month",
+          message: "Each Casual Leave request must be for one day",
         });
       }
 
       const startDate = new Date(leave.startDate);
-      const monthStart = new Date(
-        Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), 1),
-      );
       const nextMonthStart = new Date(
         Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + 1, 1),
       );
-      const existingApprovedCasualLeave = await Leave.findOne({
-        _id: { $ne: leave._id },
-        employeeId: leave.employeeId,
-        leaveType: { $regex: /^(cl|casual leave)$/i },
-        status: "approved",
-        startDate: { $lt: nextMonthStart },
-        endDate: { $gte: monthStart },
-      });
+      const [employee, casualLeaveHistory] = await Promise.all([
+        User.findById(leave.employeeId).select("createdAt").lean(),
+        Leave.find({
+          _id: { $ne: leave._id },
+          employeeId: leave.employeeId,
+          startDate: { $lt: nextMonthStart },
+        }).lean(),
+      ]);
+      const leaveQuota = getCasualLeaveQuota(
+        casualLeaveHistory,
+        startDate.getUTCFullYear(),
+        startDate.getUTCMonth(),
+        employee?.createdAt,
+      );
 
-      if (existingApprovedCasualLeave) {
+      if (leaveQuota.casualLeaveRemaining < 1) {
         return res.status(409).json({
           success: false,
-          message: "Employee already has an approved Casual Leave this month",
+          message: "Employee has no Casual Leave balance for this month",
+          leaveQuota,
         });
       }
     }

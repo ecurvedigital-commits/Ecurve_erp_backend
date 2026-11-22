@@ -2,6 +2,11 @@ const User = require("../models/user.model");
 const Attendance = require("../models/attendance.model");
 const Salary = require("../models/salary");
 const Leave = require("../models/leave.model");
+const {
+  getCasualLeaveQuota,
+  getLeaveDaysInMonth,
+  isCasualLeaveType,
+} = require("../utils/casualLeaveQuota");
 
 const MONTH_NAMES = [
   "January",
@@ -17,43 +22,6 @@ const MONTH_NAMES = [
   "November",
   "December",
 ];
-
-const isCasualLeaveType = (leaveType) =>
-  typeof leaveType === "string" &&
-  ["cl", "casual leave"].includes(leaveType.trim().toLowerCase());
-
-const getLeaveDaysInMonth = (leave, year, monthIndex) => {
-  const monthStart = Date.UTC(year, monthIndex, 1);
-  const nextMonthStart = Date.UTC(year, monthIndex + 1, 1);
-  const start = new Date(leave.startDate);
-  const end = new Date(leave.endDate);
-  const leaveStart = Date.UTC(
-    start.getUTCFullYear(),
-    start.getUTCMonth(),
-    start.getUTCDate(),
-  );
-  const leaveEnd = Date.UTC(
-    end.getUTCFullYear(),
-    end.getUTCMonth(),
-    end.getUTCDate(),
-  );
-  const firstDay = Math.max(monthStart, leaveStart);
-  const lastDay = Math.min(
-    nextMonthStart - 24 * 60 * 60 * 1000,
-    leaveEnd,
-  );
-  const days = [];
-
-  for (
-    let timestamp = firstDay;
-    timestamp <= lastDay;
-    timestamp += 24 * 60 * 60 * 1000
-  ) {
-    days.push(new Date(timestamp).getUTCDate());
-  }
-
-  return days;
-};
 
 const getApprovedLeaveByDay = (leaves, year, monthIndex) => {
   const leaveByDay = new Map();
@@ -158,12 +126,11 @@ const getHrmsMonthlyReport = async (req, res) => {
 
     const daysInMonth = new Date(yearNum, monthIndex + 1, 0).getDate();
     const firstDayIndex = new Date(yearNum, monthIndex, 1).getDay();
-    const monthStart = new Date(Date.UTC(yearNum, monthIndex, 1));
     const nextMonthStart = new Date(Date.UTC(yearNum, monthIndex + 1, 1));
 
     const [user, salaryDoc, attendances, monthLeaves] = await Promise.all([
       User.findById(userId)
-        .select("name email role department employeeId")
+        .select("name email role department employeeId createdAt")
         .lean(),
       Salary.findOne({ userId }).lean(),
       Attendance.find({
@@ -174,7 +141,6 @@ const getHrmsMonthlyReport = async (req, res) => {
       Leave.find({
         employeeId: userId,
         startDate: { $lt: nextMonthStart },
-        endDate: { $gte: monthStart },
       }).lean(),
     ]);
 
@@ -194,20 +160,12 @@ const getHrmsMonthlyReport = async (req, res) => {
       yearNum,
       monthIndex,
     );
-    const casualLeaveUsed = monthLeaves
-      .filter(
-        (leave) =>
-          leave.status === "approved" && isCasualLeaveType(leave.leaveType),
-      )
-      .reduce(
-        (total, leave) =>
-          total + getLeaveDaysInMonth(leave, yearNum, monthIndex).length,
-        0,
-      );
-    const casualLeavePending = monthLeaves.filter(
-      (leave) =>
-        leave.status === "pending" && isCasualLeaveType(leave.leaveType),
-    ).length;
+    const leaveQuota = getCasualLeaveQuota(
+      monthLeaves,
+      yearNum,
+      monthIndex,
+      user.createdAt,
+    );
 
     const calendar = {};
     let presentCount = 0;
@@ -342,17 +300,7 @@ const getHrmsMonthlyReport = async (req, res) => {
           paidCasualLeaveDays,
           unpaidLeaveDays,
         },
-        leaveQuota: {
-          casualLeaveAllowance: 1,
-          casualLeaveUsed,
-          casualLeavePending,
-          casualLeaveRemaining: Math.max(
-            0,
-            1 - casualLeaveUsed - (casualLeavePending > 0 ? 1 : 0),
-          ),
-          casualLeaveAvailable:
-            casualLeaveUsed === 0 && casualLeavePending === 0,
-        },
+        leaveQuota,
         salary: {
           base: baseSalary,
           perDayRate: Math.round(perDayRate),
@@ -394,13 +342,12 @@ const getHrmsYearlyReport = async (req, res) => {
       });
     }
 
-    const yearStart = new Date(Date.UTC(yearNum, 0, 1));
     const nextYearStart = new Date(Date.UTC(yearNum + 1, 0, 1));
 
     const [user, salaryDoc, yearlyAttendances, yearlyLeaves] =
       await Promise.all([
       User.findById(userId)
-        .select("name email role department employeeId")
+        .select("name email role department employeeId createdAt")
         .lean(),
       Salary.findOne({ userId }).lean(),
       Attendance.find({
@@ -410,7 +357,6 @@ const getHrmsYearlyReport = async (req, res) => {
       Leave.find({
         employeeId: userId,
         startDate: { $lt: nextYearStart },
-        endDate: { $gte: yearStart },
       }).lean(),
     ]);
 
@@ -504,23 +450,12 @@ const getHrmsYearlyReport = async (req, res) => {
       totalYearLeaves += leaves;
       totalYearPaidCasualLeaveDays += paidCasualLeaveDays;
 
-      const casualLeaveUsed = yearlyLeaves
-        .filter(
-          (leave) =>
-            leave.status === "approved" &&
-            isCasualLeaveType(leave.leaveType),
-        )
-        .reduce(
-          (total, leave) =>
-            total + getLeaveDaysInMonth(leave, yearNum, mIdx).length,
-          0,
-        );
-      const casualLeavePending = yearlyLeaves.filter(
-        (leave) =>
-          leave.status === "pending" &&
-          isCasualLeaveType(leave.leaveType) &&
-          getLeaveDaysInMonth(leave, yearNum, mIdx).length > 0,
-      ).length;
+      const leaveQuota = getCasualLeaveQuota(
+        yearlyLeaves,
+        yearNum,
+        mIdx,
+        user.createdAt,
+      );
 
       return {
         month: mName,
@@ -536,17 +471,7 @@ const getHrmsYearlyReport = async (req, res) => {
         payableDays,
         earnedSalary,
         deduction,
-        leaveQuota: {
-          casualLeaveAllowance: 1,
-          casualLeaveUsed,
-          casualLeavePending,
-          casualLeaveRemaining: Math.max(
-            0,
-            1 - casualLeaveUsed - (casualLeavePending > 0 ? 1 : 0),
-          ),
-          casualLeaveAvailable:
-            casualLeaveUsed === 0 && casualLeavePending === 0,
-        },
+        leaveQuota,
       };
     });
 
