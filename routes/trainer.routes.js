@@ -6,6 +6,7 @@ const {
   getEmployeesList,
   assignProjectToEmployees,
   getTrainerDailyTasks,
+  assignTaskToEmployee,
   updateTaskStatus,
 } = require("../controllers/trainer.controller");
 const authMiddleware = require("../middleware/auth.middleware");
@@ -21,6 +22,11 @@ router.get("/projects", getTrainerProjects);
 router.get("/employees", getEmployeesList);
 router.post("/projects/:projectId/assign-employees", assignProjectToEmployees);
 router.get("/tasks", getTrainerDailyTasks);
+router.patch(
+  "/tasks/:taskId/assign-employee",
+  authorizeRoles("trainer"),
+  assignTaskToEmployee,
+);
 router.patch("/tasks/:taskId/status", updateTaskStatus);
 
 module.exports = router;

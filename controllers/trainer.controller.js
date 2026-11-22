@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const User = require("../models/user.model");
 const Project = require("../models/project.model");
 const Task = require("../models/task.model");
@@ -11,9 +12,7 @@ const getTrainerDashboard = async (req, res) => {
     const [projectsCount, tasksCount, recentProjects, recentTasks] =
       await Promise.all([
         Project.countDocuments({ trainerId }),
-        Task.countDocuments({
-          $or: [{ assignedTo: trainerId }, { trainerId: trainerId }],
-        }),
+        Task.countDocuments({ trainerId }),
         Project.find({ trainerId })
           .populate("assignedBy", "name email role")
           .populate(
@@ -22,13 +21,11 @@ const getTrainerDashboard = async (req, res) => {
           )
           .sort({ createdAt: -1 })
           .limit(5),
-        Task.find({
-          $or: [{ assignedTo: trainerId }, { trainerId: trainerId }],
-        })
+        Task.find({ trainerId })
           .populate("activeClientId", "clientName projectName")
+          .populate("employeeId", "name email designation department profilePhoto")
           .populate("assignedBy", "name email role")
-          .sort({ createdAt: -1 })
-          .limit(5),
+          .sort({ createdAt: -1 }),
       ]);
 
     res.status(200).json({
@@ -168,10 +165,9 @@ const getTrainerDailyTasks = async (req, res) => {
   try {
     const trainerId = req.user.userId;
 
-    const tasks = await Task.find({
-      $or: [{ assignedTo: trainerId }, { trainerId: trainerId }],
-    })
+    const tasks = await Task.find({ trainerId })
       .populate("activeClientId", "clientName projectName")
+      .populate("employeeId", "name email designation department profilePhoto")
       .populate("assignedBy", "name email role")
       .sort({ createdAt: -1 });
 
@@ -182,6 +178,62 @@ const getTrainerDailyTasks = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const assignTaskToEmployee = async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    const { employeeId } = req.body;
+
+    if (
+      !mongoose.isValidObjectId(taskId) ||
+      !mongoose.isValidObjectId(employeeId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid taskId and employeeId are required",
+      });
+    }
+
+    const task = await Task.findOne({
+      _id: taskId,
+      trainerId: req.user.userId,
+    });
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Task not found or not assigned to you",
+      });
+    }
+
+    const employee = await User.findOne({ _id: employeeId, role: "employee" });
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        message: "Selected employee not found",
+      });
+    }
+
+    task.employeeId = employee._id;
+    await task.save();
+
+    const assignedTask = await Task.findById(task._id)
+      .populate("activeClientId", "clientName projectName")
+      .populate("trainerId", "name email")
+      .populate("employeeId", "name email designation department profilePhoto")
+      .populate("assignedBy", "name email role");
+
+    return res.status(200).json({
+      success: true,
+      message: "Task assigned to employee successfully",
+      data: assignedTask,
+    });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -242,5 +294,6 @@ module.exports = {
   getEmployeesList,
   assignProjectToEmployees,
   getTrainerDailyTasks,
+  assignTaskToEmployee,
   updateTaskStatus,
 };

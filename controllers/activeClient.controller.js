@@ -6,7 +6,7 @@ const { uploadToCloudinary } = require("../config/cloudinary");
 
 const createActiveClientProject = async (req, res) => {
   try {
-    const { clientName, projectName, description, monthYear, tasks } = req.body;
+    const { clientName, projectName, description, monthYear } = req.body;
 
     if (!clientName || !projectName || !monthYear) {
       return res.status(400).json({
@@ -15,24 +15,21 @@ const createActiveClientProject = async (req, res) => {
       });
     }
 
-    let parsedTasks = [];
-    if (tasks) {
-      parsedTasks = typeof tasks === "string" ? JSON.parse(tasks) : tasks;
-    }
-
     const newProject = await ActiveClient.create({
       clientName,
       projectName,
       description,
       monthYear,
-      tasks: parsedTasks,
     });
+
+    const projectData = newProject.toObject();
+    delete projectData.tasks;
 
     res.status(201).json({
       success: true,
       message:
-        "Client project assigned successfully with flexible day scheduling",
-      data: newProject,
+        "Active client project created successfully",
+      data: projectData,
     });
   } catch (error) {
     res.status(500).json({
@@ -45,7 +42,7 @@ const createActiveClientProject = async (req, res) => {
 const getAllActiveClients = async (req, res) => {
   try {
     const projects = await ActiveClient.find()
-      .populate("tasks.assignee", "name email department profilePhoto")
+      .select("-tasks")
       .populate("submissions.employeeId", "name email department profilePhoto")
       .sort({ createdAt: -1 });
     const assignedTasks = await Task.find({
@@ -81,20 +78,35 @@ const getAllActiveClients = async (req, res) => {
 const assignTaskToActiveClient = async (req, res) => {
   try {
     const { projectId } = req.params;
-    const { title, description, cost, trainerId } = req.body;
+    const { title, description, deadline, cost, trainerId } = req.body;
 
     if (
       typeof title !== "string" ||
       !title.trim() ||
       typeof description !== "string" ||
       !description.trim() ||
+      typeof deadline !== "string" ||
+      !deadline.trim() ||
       cost === undefined ||
       cost === null ||
       !trainerId
     ) {
       return res.status(400).json({
         success: false,
-        message: "Title, description, cost, and trainerId are required",
+        message:
+          "Title, description, deadline, cost, and trainerId are required",
+      });
+    }
+
+    const parsedDeadline = new Date(`${deadline}T00:00:00.000Z`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
+      Number.isNaN(parsedDeadline.getTime()) ||
+      parsedDeadline.toISOString().slice(0, 10) !== deadline
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Deadline must be a valid date in YYYY-MM-DD format",
       });
     }
 
@@ -142,6 +154,7 @@ const assignTaskToActiveClient = async (req, res) => {
       trainerId: trainer._id,
       title: title.trim(),
       description: description.trim(),
+      dueDate: deadline,
       cost: taskCost,
       assignedBy: req.user.userId,
     });
