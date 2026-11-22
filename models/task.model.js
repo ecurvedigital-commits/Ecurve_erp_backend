@@ -1,5 +1,26 @@
 const mongoose = require("mongoose");
 
+const workSubmissionSchema = new mongoose.Schema({
+  employeeId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    required: true,
+  },
+  description: {
+    type: String,
+    required: true,
+    trim: true,
+  },
+  imageUrl: {
+    type: String,
+    default: "",
+  },
+  submittedAt: {
+    type: Date,
+    default: Date.now,
+  },
+});
+
 const taskSchema = new mongoose.Schema(
   {
     projectName: {
@@ -75,6 +96,7 @@ const taskSchema = new mongoose.Schema(
       ref: "User",
       default: null,
     },
+    submissions: [workSubmissionSchema],
   },
   { timestamps: true },
 );

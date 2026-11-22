@@ -24,6 +24,7 @@ const getTrainerDashboard = async (req, res) => {
         Task.find({ trainerId })
           .populate("activeClientId", "clientName projectName")
           .populate("employeeId", "name email designation department profilePhoto")
+          .populate("submissions.employeeId", "name email")
           .populate("assignedBy", "name email role")
           .sort({ createdAt: -1 }),
       ]);
@@ -168,6 +169,7 @@ const getTrainerDailyTasks = async (req, res) => {
     const tasks = await Task.find({ trainerId })
       .populate("activeClientId", "clientName projectName")
       .populate("employeeId", "name email designation department profilePhoto")
+      .populate("submissions.employeeId", "name email")
       .populate("assignedBy", "name email role")
       .sort({ createdAt: -1 });
 

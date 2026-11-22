@@ -1,5 +1,6 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
 const User = require("../models/user.model");
 const Leave = require("../models/leave.model");
 const Task = require("../models/task.model");
@@ -208,37 +209,55 @@ const getMyLeaves = async (req, res) => {
 
 const uploadTask = async (req, res) => {
   try {
-    const { projectName, title, description, category, priority, dueDate } =
-      req.body;
+    const { taskId, description } = req.body;
 
-    if (!projectName || !title || !description) {
+    if (
+      !mongoose.isValidObjectId(taskId) ||
+      typeof description !== "string" ||
+      !description.trim()
+    ) {
       return res.status(400).json({
         success: false,
-        message: "projectName, title, and description are required",
+        message: "A valid taskId and daily work description are required",
       });
     }
 
-    let imageUrl = null;
+    const task = await Task.findOne({
+      _id: taskId,
+      employeeId: req.user.userId,
+      trainerId: { $ne: null },
+    });
+
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Assigned task not found",
+      });
+    }
+
+    let imageUrl = "";
     if (req.file) {
       imageUrl = await uploadToCloudinary(req.file.buffer);
     }
 
-    const task = await Task.create({
-      projectName,
-      title,
-      description,
+    task.submissions.push({
       employeeId: req.user.userId,
-      assignedBy: req.user.userId,
-      category: category || "Other",
-      priority: priority || "Medium",
-      dueDate: dueDate || null,
+      description: description.trim(),
       imageUrl,
     });
+    await task.save();
+
+    const updatedTask = await Task.findById(task._id)
+      .populate("activeClientId", "clientName projectName monthYear")
+      .populate("trainerId", "name email")
+      .populate("employeeId", "name email")
+      .populate("submissions.employeeId", "name email");
 
     res.status(201).json({
       success: true,
-      message: "Task uploaded successfully",
-      task,
+      message: "Daily work submitted for the assigned task",
+      task: updatedTask,
+      submission: updatedTask.submissions[updatedTask.submissions.length - 1],
     });
   } catch (error) {
     res.status(500).json({
@@ -250,9 +269,15 @@ const uploadTask = async (req, res) => {
 
 const getMyTasks = async (req, res) => {
   try {
-    const tasks = await Task.find({ employeeId: req.user.userId }).sort({
-      createdAt: -1,
-    });
+    const tasks = await Task.find({
+      employeeId: req.user.userId,
+      trainerId: { $ne: null },
+    })
+      .populate("activeClientId", "clientName projectName monthYear")
+      .populate("trainerId", "name email designation profilePhoto")
+      .populate("assignedBy", "name email role")
+      .populate("submissions.employeeId", "name email")
+      .sort({ createdAt: -1 });
 
     res.status(200).json({
       success: true,
