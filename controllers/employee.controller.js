@@ -426,6 +426,7 @@ const getMyLeaves = async (req, res) => {
       employee.createdAt,
     );
 
+    res.set("Cache-Control", "no-store");
     res.status(200).json({
       success: true,
       total: leaves.length,

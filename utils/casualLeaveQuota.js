@@ -1,4 +1,6 @@
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
+// Start the CL policy in December 2026; earlier unused quotas do not carry over.
+const CL_POLICY_START_MONTH = Date.UTC(2026, 11, 1);
 
 const isCasualLeaveType = (leaveType) =>
   typeof leaveType === "string" &&
@@ -36,10 +38,25 @@ const getLeaveDaysInMonth = (leave, year, monthIndex) => {
 
 const getCasualLeaveQuota = (leaves, year, monthIndex, employeeCreatedAt) => {
   const targetMonthStart = Date.UTC(year, monthIndex, 1);
+  if (targetMonthStart < CL_POLICY_START_MONTH) {
+    return {
+      casualLeaveAllowance: 0,
+      casualLeaveCarriedForward: 0,
+      casualLeaveUsed: 0,
+      casualLeavePending: 0,
+      casualLeaveRemaining: 0,
+      casualLeaveAvailable: false,
+    };
+  }
+
   const createdAt = new Date(employeeCreatedAt);
-  const firstMonthStart = Number.isNaN(createdAt.getTime())
-    ? targetMonthStart
+  const employeeStartMonth = Number.isNaN(createdAt.getTime())
+    ? CL_POLICY_START_MONTH
     : Date.UTC(createdAt.getUTCFullYear(), createdAt.getUTCMonth(), 1);
+  const firstMonthStart = Math.max(
+    CL_POLICY_START_MONTH,
+    employeeStartMonth,
+  );
 
   let balance = 0;
   for (
