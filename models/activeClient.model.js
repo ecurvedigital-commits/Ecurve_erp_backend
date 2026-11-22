@@ -13,9 +13,16 @@ const taskSchema = new mongoose.Schema({
 
 const activeClientSchema = new mongoose.Schema(
   {
+    clientProjectId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ClientProject",
+      default: null,
+    },
     clientName: { type: String, required: true },
     projectName: { type: String, required: true },
     description: { type: String },
+    startDate: { type: String },
+    endDate: { type: String },
     monthYear: { type: String, required: true },
     tasks: [taskSchema],
     submissions: [

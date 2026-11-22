@@ -2,7 +2,6 @@ const express = require("express");
 const {
   createActiveClientProject,
   getAllActiveClients,
-  assignTaskToActiveClient,
   getEmployeeAssignedProjects,
   submitDailyResponsibility,
   deleteActiveClientProject,
@@ -17,11 +16,6 @@ router.use(authMiddleware);
 
 router.post("/assign", authorizeRoles("admin"), createActiveClientProject);
 router.get("/all", authorizeRoles("admin", "hr"), getAllActiveClients);
-router.post(
-  "/:projectId/tasks",
-  authorizeRoles("admin"),
-  assignTaskToActiveClient,
-);
 router.delete("/:id", authorizeRoles("admin"), deleteActiveClientProject);
 
 router.get(

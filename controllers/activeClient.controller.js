@@ -1,38 +1,167 @@
 const ActiveClient = require("../models/activeClient.model");
+const ClientProject = require("../models/clientProject.model");
 const Task = require("../models/task.model");
 const User = require("../models/user.model");
 const mongoose = require("mongoose");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
+const isValidDateOnly = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const parsedDate = new Date(`${value}T00:00:00.000Z`);
+  return (
+    !Number.isNaN(parsedDate.getTime()) &&
+    parsedDate.toISOString().slice(0, 10) === value
+  );
+};
+
 const createActiveClientProject = async (req, res) => {
   try {
-    const { clientName, projectName, description, monthYear } = req.body;
+    const {
+      clientProjectId,
+      startDate,
+      endDate,
+      projectDescription,
+      title,
+      taskDescription,
+      deadline,
+      cost,
+      trainerId,
+    } = req.body;
 
-    if (!clientName || !projectName || !monthYear) {
+    if (
+      !mongoose.isValidObjectId(clientProjectId) ||
+      !mongoose.isValidObjectId(trainerId)
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Client name, project name, and month-year are required",
+        message: "Valid clientProjectId and trainerId are required",
       });
     }
 
+    if (
+      !isValidDateOnly(startDate) ||
+      !isValidDateOnly(endDate) ||
+      !isValidDateOnly(deadline)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Start date, end date, and task deadline must be valid YYYY-MM-DD dates",
+      });
+    }
+
+    if (endDate < startDate) {
+      return res.status(400).json({
+        success: false,
+        message: "End date cannot be before start date",
+      });
+    }
+
+    if (
+      typeof projectDescription !== "string" ||
+      !projectDescription.trim() ||
+      typeof title !== "string" ||
+      !title.trim() ||
+      typeof taskDescription !== "string" ||
+      !taskDescription.trim() ||
+      cost === undefined ||
+      cost === null ||
+      !trainerId
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Project description, task title, task description, deadline, cost, and trainer are required",
+      });
+    }
+
+    const taskCost =
+      typeof cost === "number" ||
+      (typeof cost === "string" && cost.trim() !== "")
+        ? Number(cost)
+        : NaN;
+    if (!Number.isFinite(taskCost) || taskCost < 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Cost must be a non-negative number",
+      });
+    }
+
+    const [clientProject, trainer] = await Promise.all([
+      ClientProject.findById(clientProjectId),
+      User.findOne({ _id: trainerId, role: "trainer" }),
+    ]);
+
+    if (!clientProject) {
+      return res.status(404).json({
+        success: false,
+        message: "Selected client project not found",
+      });
+    }
+
+    if (!trainer) {
+      return res.status(404).json({
+        success: false,
+        message: "Selected trainer not found",
+      });
+    }
+
+    const start = new Date(`${startDate}T00:00:00.000Z`);
+    const monthYear = `${start.toLocaleString("en-US", {
+      month: "long",
+      timeZone: "UTC",
+    })} ${start.getUTCFullYear()}`;
+
     const newProject = await ActiveClient.create({
-      clientName,
-      projectName,
-      description,
+      clientProjectId: clientProject._id,
+      clientName: clientProject.clientName,
+      projectName: clientProject.projectName,
+      description: projectDescription.trim(),
+      startDate,
+      endDate,
       monthYear,
     });
 
-    const projectData = newProject.toObject();
-    delete projectData.tasks;
+    let task;
+    try {
+      task = await Task.create({
+        projectName: clientProject.projectName,
+        activeClientId: newProject._id,
+        trainerId: trainer._id,
+        title: title.trim(),
+        description: taskDescription.trim(),
+        dueDate: deadline,
+        cost: taskCost,
+        assignedBy: req.user.userId,
+      });
+    } catch (error) {
+      await ActiveClient.findByIdAndDelete(newProject._id);
+      throw error;
+    }
 
-    res.status(201).json({
+    const [projectData, populatedTask] = await Promise.all([
+      ActiveClient.findById(newProject._id)
+        .select("-tasks")
+        .populate("clientProjectId", "clientName projectName"),
+      Task.findById(task._id)
+        .populate("activeClientId", "clientName projectName startDate endDate")
+        .populate("trainerId", "name email designation profilePhoto")
+        .populate("assignedBy", "name email role"),
+    ]);
+
+    return res.status(201).json({
       success: true,
-      message:
-        "Active client project created successfully",
-      data: projectData,
+      message: "Active client project created and task assigned to trainer",
+      data: {
+        ...projectData.toObject(),
+        assignedTasks: [populatedTask],
+      },
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -69,108 +198,6 @@ const getAllActiveClients = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
-  }
-};
-
-const assignTaskToActiveClient = async (req, res) => {
-  try {
-    const { projectId } = req.params;
-    const { title, description, deadline, cost, trainerId } = req.body;
-
-    if (
-      typeof title !== "string" ||
-      !title.trim() ||
-      typeof description !== "string" ||
-      !description.trim() ||
-      typeof deadline !== "string" ||
-      !deadline.trim() ||
-      cost === undefined ||
-      cost === null ||
-      !trainerId
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Title, description, deadline, cost, and trainerId are required",
-      });
-    }
-
-    const parsedDeadline = new Date(`${deadline}T00:00:00.000Z`);
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
-      Number.isNaN(parsedDeadline.getTime()) ||
-      parsedDeadline.toISOString().slice(0, 10) !== deadline
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Deadline must be a valid date in YYYY-MM-DD format",
-      });
-    }
-
-    const taskCost =
-      typeof cost === "number" ||
-      (typeof cost === "string" && cost.trim() !== "")
-        ? Number(cost)
-        : NaN;
-    if (!Number.isFinite(taskCost) || taskCost < 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Cost must be a non-negative number",
-      });
-    }
-
-    if (
-      !mongoose.isValidObjectId(projectId) ||
-      !mongoose.isValidObjectId(trainerId)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid projectId and trainerId are required",
-      });
-    }
-
-    const project = await ActiveClient.findById(projectId);
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: "Active client project not found",
-      });
-    }
-
-    const trainer = await User.findOne({ _id: trainerId, role: "trainer" });
-    if (!trainer) {
-      return res.status(404).json({
-        success: false,
-        message: "Selected trainer not found",
-      });
-    }
-
-    const task = await Task.create({
-      projectName: project.projectName,
-      activeClientId: project._id,
-      trainerId: trainer._id,
-      title: title.trim(),
-      description: description.trim(),
-      dueDate: deadline,
-      cost: taskCost,
-      assignedBy: req.user.userId,
-    });
-
-    const populatedTask = await Task.findById(task._id)
-      .populate("activeClientId", "clientName projectName")
-      .populate("trainerId", "name email designation profilePhoto")
-      .populate("assignedBy", "name email role");
-
-    return res.status(201).json({
-      success: true,
-      message: "Task assigned to trainer successfully",
-      data: populatedTask,
-    });
-  } catch (error) {
-    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -287,7 +314,6 @@ const deleteActiveClientProject = async (req, res) => {
 module.exports = {
   createActiveClientProject,
   getAllActiveClients,
-  assignTaskToActiveClient,
   getEmployeeAssignedProjects,
   submitDailyResponsibility,
   deleteActiveClientProject,
