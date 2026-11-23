@@ -25,6 +25,7 @@ const {
   getAllEmployeeTasks,
   getWorkTaskUsers,
   getAllWorkTasks,
+  deleteWorkTask,
   updateTaskStatus,
   deleteEmployee,
   changeEmployeePassword,
@@ -53,6 +54,7 @@ const isAdmin = authorizeRoles("admin");
 
 router.get("/work-task-users", isAdmin, getWorkTaskUsers);
 router.get("/work-tasks", isAdmin, getAllWorkTasks);
+router.delete("/work-tasks/:taskType/:taskId", isAdmin, deleteWorkTask);
 
 router.put("/employee-tasks/:taskId/status", isAdmin, updateTaskStatus);
 router.post(

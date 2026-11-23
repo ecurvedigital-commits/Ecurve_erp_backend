@@ -952,6 +952,65 @@ const getAllWorkTasks = async (req, res) => {
   }
 };
 
+const deleteWorkTask = async (req, res) => {
+  try {
+    const { taskType, taskId } = req.params;
+    if (!["employee", "creator"].includes(taskType)) {
+      return res.status(400).json({
+        success: false,
+        message: "taskType must be employee or creator",
+      });
+    }
+    if (!mongoose.isValidObjectId(taskId)) {
+      return res.status(400).json({
+        success: false,
+        message: "taskId must be a valid ID",
+      });
+    }
+
+    if (taskType === "employee") {
+      const task = await Task.findById(taskId);
+      if (!task) {
+        return res.status(404).json({
+          success: false,
+          message: "Employee task not found",
+        });
+      }
+
+      const deletedEmployeeSubmissions = task.submissions.length;
+      await task.deleteOne();
+      return res.status(200).json({
+        success: true,
+        message: "Employee task deleted",
+        deletedEmployeeSubmissions,
+      });
+    }
+
+    const task = await ContentCreatorTask.findById(taskId);
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Content creator task not found",
+      });
+    }
+
+    const submissionDeleteResult = await ContentCreatorVideo.deleteMany({
+      taskId: task._id,
+    });
+    await task.deleteOne();
+    return res.status(200).json({
+      success: true,
+      message: "Content creator task deleted",
+      deletedVideoSubmissions: submissionDeleteResult.deletedCount,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const updateTaskStatus = async (req, res) => {
   try {
     const { taskId } = req.params;
@@ -1106,6 +1165,7 @@ module.exports = {
   getAllEmployeeTasks,
   getWorkTaskUsers,
   getAllWorkTasks,
+  deleteWorkTask,
   updateTaskStatus,
   deleteEmployee,
   changeEmployeePassword,
