@@ -1,6 +1,6 @@
 const express = require("express");
+const { loginEmployeePortal } = require("../controllers/admin.controller");
 const {
-  loginEmployee,
   getEmployeeTaskSubmissions,
   getEmployeeDashboard,
   getEmployeeProfile,
@@ -16,7 +16,7 @@ const authorizeRoles = require("../middleware/role.middleware");
 
 const router = express.Router();
 
-router.post("/login", upload.none(), loginEmployee);
+router.post("/login", upload.none(), loginEmployeePortal);
 
 router.use(authMiddleware, authorizeRoles("employee", "admin"));
 

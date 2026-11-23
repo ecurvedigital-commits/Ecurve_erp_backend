@@ -13,6 +13,9 @@ const { uploadToCloudinary } = require("../config/cloudinary");
 
 const loginStaffRole = async (req, res, expectedRole) => {
   try {
+    const expectedRoles = Array.isArray(expectedRole)
+      ? expectedRole
+      : [expectedRole];
     const { email, password } = req.body || {};
 
     if (!email || !password) {
@@ -38,14 +41,16 @@ const loginStaffRole = async (req, res, expectedRole) => {
       });
     }
 
-    if (user.role !== expectedRole) {
+    if (!expectedRoles.includes(user.role)) {
       return res.status(403).json({
         success: false,
-        message: `Access denied. Only ${expectedRole.toUpperCase()} can login here`,
+        message: `Access denied. Only ${expectedRoles
+          .map((role) => role.toUpperCase())
+          .join(" or ")} can login here`,
       });
     }
 
-    if (expectedRole === "content_creator" && user.isActive === false) {
+    if (user.role === "content_creator" && user.isActive === false) {
       return res.status(403).json({
         success: false,
         message: "This content creator account is inactive",
@@ -60,7 +65,7 @@ const loginStaffRole = async (req, res, expectedRole) => {
 
     res.status(200).json({
       success: true,
-      message: `${expectedRole.toUpperCase()} login successful`,
+      message: `${user.role.toUpperCase()} login successful`,
       token,
       user: {
         id: user._id,
@@ -86,6 +91,8 @@ const loginAdmin = (req, res) => loginStaffRole(req, res, "admin");
 const loginHr = (req, res) => loginStaffRole(req, res, "hr");
 const loginTrainer = (req, res) => loginStaffRole(req, res, "trainer");
 const loginEmployee = (req, res) => loginStaffRole(req, res, "employee");
+const loginEmployeePortal = (req, res) =>
+  loginStaffRole(req, res, ["employee", "content_creator"]);
 const loginContentCreator = (req, res) =>
   loginStaffRole(req, res, "content_creator");
 
@@ -803,6 +810,7 @@ module.exports = {
   loginHr,
   loginTrainer,
   loginEmployee,
+  loginEmployeePortal,
   loginContentCreator,
   createAdmin,
   createEmployee,
