@@ -241,7 +241,7 @@ const submitCreatorVideo = async (req, res) => {
 const getTrainerContentCreators = async (req, res) => {
   try {
     const [creators, contracts] = await Promise.all([
-      User.find({ role: "content_creator" })
+      User.find({ role: "content_creator", isActive: { $ne: false } })
         .select("_id name email phone designation department profilePhoto")
         .sort({ name: 1 })
         .lean(),
@@ -306,11 +306,17 @@ const setCreatorContract = async (req, res) => {
     const creator = await User.findOne({
       _id: creatorId,
       role: "content_creator",
-    }).select("_id name email");
+    }).select("_id name email isActive");
     if (!creator) {
       return res.status(404).json({
         success: false,
         message: "Content creator not found",
+      });
+    }
+    if (creator.isActive === false) {
+      return res.status(409).json({
+        success: false,
+        message: "Cannot create a contract for an inactive content creator",
       });
     }
 

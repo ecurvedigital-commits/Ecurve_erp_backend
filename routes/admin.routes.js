@@ -9,6 +9,11 @@ const {
   createHr,
   createTrainer,
   createContentCreator,
+  getContentCreators,
+  getContentCreator,
+  changeContentCreatorPassword,
+  updateContentCreatorStatus,
+  deleteContentCreator,
   getAllUsers,
   getAdminDashboard,
   getAllTrainers,
@@ -69,6 +74,21 @@ router.post(
   upload.single("profilePhoto"),
   createContentCreator,
 );
+router.get("/content-creators", isAdmin, getContentCreators);
+router.get("/content-creators/:userId", isAdmin, getContentCreator);
+router.put(
+  "/content-creators/:userId/password",
+  isAdmin,
+  upload.none(),
+  changeContentCreatorPassword,
+);
+router.patch(
+  "/content-creators/:userId/status",
+  isAdmin,
+  upload.none(),
+  updateContentCreatorStatus,
+);
+router.delete("/content-creators/:userId", isAdmin, deleteContentCreator);
 router.get("/users", isAdmin, getAllUsers);
 router.get("/dashboard", isAdmin, getAdminDashboard);
 router.get("/trainers", isAdmin, getAllTrainers);

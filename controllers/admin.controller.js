@@ -6,6 +6,9 @@ const Project = require("../models/project.model");
 const Salary = require("../models/salary");
 const Attendance = require("../models/attendance.model");
 const Task = require("../models/task.model");
+const ContentCreatorContract = require("../models/contentCreatorContract.model");
+const ContentCreatorTask = require("../models/contentCreatorTask.model");
+const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
 const loginStaffRole = async (req, res, expectedRole) => {
@@ -42,6 +45,13 @@ const loginStaffRole = async (req, res, expectedRole) => {
       });
     }
 
+    if (expectedRole === "content_creator" && user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: "This content creator account is inactive",
+      });
+    }
+
     const token = jwt.sign(
       { userId: user._id, role: user.role },
       process.env.JWT_SECRET || "fallback_secret_key",
@@ -61,6 +71,7 @@ const loginStaffRole = async (req, res, expectedRole) => {
         designation: user.designation,
         department: user.department,
         profilePhoto: user.profilePhoto,
+        isActive: user.isActive !== false,
       },
     });
   } catch (error) {
@@ -129,6 +140,7 @@ const createStaffUser = async (req, res, role) => {
         designation: newUser.designation,
         department: newUser.department,
         profilePhoto: newUser.profilePhoto,
+        isActive: newUser.isActive !== false,
       },
     });
   } catch (error) {
@@ -145,6 +157,203 @@ const createHr = (req, res) => createStaffUser(req, res, "hr");
 const createTrainer = (req, res) => createStaffUser(req, res, "trainer");
 const createContentCreator = (req, res) =>
   createStaffUser(req, res, "content_creator");
+
+const getContentCreators = async (req, res) => {
+  try {
+    const filter = { role: "content_creator" };
+    if (req.query.isActive !== undefined) {
+      if (!["true", "false"].includes(String(req.query.isActive).toLowerCase())) {
+        return res.status(400).json({
+          success: false,
+          message: "isActive must be true or false",
+        });
+      }
+      filter.isActive =
+        String(req.query.isActive).toLowerCase() === "true"
+          ? { $ne: false }
+          : false;
+    }
+
+    const creators = await User.find(filter)
+      .select("-password")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      total: creators.length,
+      creators: creators.map((creator) => ({
+        ...creator,
+        isActive: creator.isActive !== false,
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getContentCreator = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid content creator ID is required",
+      });
+    }
+
+    const creator = await User.findOne({
+      _id: userId,
+      role: "content_creator",
+    })
+      .select("-password")
+      .lean();
+    if (!creator) {
+      return res.status(404).json({
+        success: false,
+        message: "Content creator not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      creator: { ...creator, isActive: creator.isActive !== false },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const changeContentCreatorPassword = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { newPassword } = req.body || {};
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid content creator ID is required",
+      });
+    }
+    if (typeof newPassword !== "string" || newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "newPassword must be at least 8 characters",
+      });
+    }
+
+    const creator = await User.findOne({
+      _id: userId,
+      role: "content_creator",
+    });
+    if (!creator) {
+      return res.status(404).json({
+        success: false,
+        message: "Content creator not found",
+      });
+    }
+
+    creator.password = await bcrypt.hash(newPassword, 10);
+    await creator.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Content creator password updated successfully",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const updateContentCreatorStatus = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { isActive } = req.body || {};
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid content creator ID is required",
+      });
+    }
+    if (typeof isActive !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "isActive must be a boolean",
+      });
+    }
+
+    const creator = await User.findOneAndUpdate(
+      { _id: userId, role: "content_creator" },
+      { $set: { isActive } },
+      { new: true, runValidators: true },
+    ).select("-password");
+
+    if (!creator) {
+      return res.status(404).json({
+        success: false,
+        message: "Content creator not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Content creator account ${isActive ? "activated" : "deactivated"} successfully`,
+      creator,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const deleteContentCreator = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid content creator ID is required",
+      });
+    }
+
+    const creator = await User.findOne({
+      _id: userId,
+      role: "content_creator",
+    });
+    if (!creator) {
+      return res.status(404).json({
+        success: false,
+        message: "Content creator not found",
+      });
+    }
+
+    await ContentCreatorVideo.deleteMany({ creatorId: userId });
+    await ContentCreatorTask.deleteMany({ creatorId: userId });
+    await ContentCreatorContract.deleteOne({ creatorId: userId });
+    await creator.deleteOne();
+
+    return res.status(200).json({
+      success: true,
+      message: "Content creator and all related data deleted successfully",
+      data: { id: userId },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
 
 const getAllUsers = async (req, res) => {
   try {
@@ -600,6 +809,11 @@ module.exports = {
   createHr,
   createTrainer,
   createContentCreator,
+  getContentCreators,
+  getContentCreator,
+  changeContentCreatorPassword,
+  updateContentCreatorStatus,
+  deleteContentCreator,
   getAllUsers,
   getAdminDashboard,
   getAllTrainers,
