@@ -834,6 +834,124 @@ const getAllEmployeeTasks = async (req, res) => {
   }
 };
 
+const getWorkTaskUsers = async (req, res) => {
+  try {
+    const users = await User.find({
+      role: { $in: ["employee", "content_creator"] },
+    })
+      .select("_id name email role designation department profilePhoto isActive")
+      .sort({ name: 1 });
+
+    return res.status(200).json({
+      success: true,
+      total: users.length,
+      users,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getAllWorkTasks = async (req, res) => {
+  try {
+    const { userId, role } = req.query;
+    const supportedRoles = ["employee", "content_creator"];
+
+    if (role !== undefined && !supportedRoles.includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: "role must be employee or content_creator",
+      });
+    }
+    if (userId !== undefined && !mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "userId must be a valid ID",
+      });
+    }
+
+    let selectedUser = null;
+    if (userId !== undefined) {
+      selectedUser = await User.findOne({
+        _id: userId,
+        ...(role ? { role } : { role: { $in: supportedRoles } }),
+      }).select("_id name email role designation department profilePhoto isActive");
+      if (!selectedUser) {
+        return res.status(404).json({
+          success: false,
+          message: "Employee or content creator not found",
+        });
+      }
+    }
+
+    const includeEmployeeTasks = !role || role === "employee";
+    const includeCreatorTasks = !role || role === "content_creator";
+    const [employeeTasks, creatorTasks] = await Promise.all([
+      includeEmployeeTasks
+        ? Task.find(userId ? { employeeId: userId } : {})
+            .populate(
+              "employeeId",
+              "name email department designation profilePhoto",
+            )
+            .populate("assignedBy", "name email role")
+            .populate("trainerId", "name email role")
+            .populate("activeClientId", "clientName projectName")
+            .populate("submissions.employeeId", "name email")
+            .populate("submissions.reviewedBy", "name email role")
+            .sort({ createdAt: -1 })
+            .lean()
+        : [],
+      includeCreatorTasks
+        ? ContentCreatorTask.find(userId ? { creatorId: userId } : {})
+            .populate("creatorId", "name email profilePhoto")
+            .populate("trainerId", "name email")
+            .sort({ createdAt: -1 })
+            .lean()
+        : [],
+    ]);
+
+    const creatorTaskIds = creatorTasks.map((task) => task._id);
+    const creatorVideos = creatorTaskIds.length
+      ? await ContentCreatorVideo.find({ taskId: { $in: creatorTaskIds } })
+          .populate("reviewedBy", "name email role")
+          .sort({ submittedAt: -1 })
+          .lean()
+      : [];
+    const videosByTask = new Map();
+    for (const video of creatorVideos) {
+      const taskId = video.taskId.toString();
+      const taskVideos = videosByTask.get(taskId) || [];
+      taskVideos.push(video);
+      videosByTask.set(taskId, taskVideos);
+    }
+
+    const creatorTasksWithVideos = creatorTasks.map((task) => ({
+      ...task,
+      videos: videosByTask.get(task._id.toString()) || [],
+    }));
+
+    return res.status(200).json({
+      success: true,
+      selectedUser,
+      totals: {
+        employeeTasks: employeeTasks.length,
+        creatorTasks: creatorTasksWithVideos.length,
+        creatorVideoSubmissions: creatorVideos.length,
+      },
+      employeeTasks,
+      creatorTasks: creatorTasksWithVideos,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const updateTaskStatus = async (req, res) => {
   try {
     const { taskId } = req.params;
@@ -986,6 +1104,8 @@ module.exports = {
   getStaffAttendanceReview,
   adjustStaffSalary,
   getAllEmployeeTasks,
+  getWorkTaskUsers,
+  getAllWorkTasks,
   updateTaskStatus,
   deleteEmployee,
   changeEmployeePassword,

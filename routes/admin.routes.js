@@ -23,6 +23,8 @@ const {
   getStaffAttendanceReview,
   adjustStaffSalary,
   getAllEmployeeTasks,
+  getWorkTaskUsers,
+  getAllWorkTasks,
   updateTaskStatus,
   deleteEmployee,
   changeEmployeePassword,
@@ -48,6 +50,9 @@ router.get(
 );
 
 const isAdmin = authorizeRoles("admin");
+
+router.get("/work-task-users", isAdmin, getWorkTaskUsers);
+router.get("/work-tasks", isAdmin, getAllWorkTasks);
 
 router.put("/employee-tasks/:taskId/status", isAdmin, updateTaskStatus);
 router.post(
