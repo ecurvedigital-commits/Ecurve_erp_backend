@@ -23,6 +23,7 @@ const {
 } = require("../controllers/contentCreator.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
+const { upload } = require("../config/cloudinary");
 
 const router = express.Router();
 
@@ -69,11 +70,13 @@ router.get(
 router.post(
   "/content-creator-tasks",
   authorizeRoles("trainer"),
+  upload.single("logo"),
   createCreatorTask,
 );
 router.patch(
   "/content-creator-tasks/:taskId",
   authorizeRoles("trainer"),
+  upload.single("logo"),
   updateCreatorTask,
 );
 router.delete(

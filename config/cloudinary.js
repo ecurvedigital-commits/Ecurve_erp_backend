@@ -10,10 +10,10 @@ cloudinary.config({
 const storage = multer.memoryStorage();
 const upload = multer({ storage });
 
-const uploadToCloudinary = (fileBuffer) => {
+const uploadToCloudinary = (fileBuffer, folder = "user_profiles") => {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { folder: "user_profiles" },
+      { folder },
       (error, result) => {
         if (error) return reject(error);
         resolve(result.secure_url);

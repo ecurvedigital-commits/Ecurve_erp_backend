@@ -168,16 +168,20 @@ const getHrmsMonthlyReport = async (req, res) => {
       }).lean(),
     ]);
 
+    const hasAttendanceHistory =
+      foundUser || attendances.length > 0
+        ? true
+        : await Attendance.exists({ userId });
     const user =
       foundUser ||
-      (attendances.length > 0
+      (hasAttendanceHistory
         ? {
             _id: new mongoose.Types.ObjectId(userId),
             name: "Deleted Employee",
             role: "employee",
             department: "Unknown",
             employeeId: null,
-            createdAt: attendances[0].punchInTime || new Date(),
+            createdAt: attendances[0]?.punchInTime || new Date(),
           }
         : null);
 
@@ -437,16 +441,20 @@ const getHrmsYearlyReport = async (req, res) => {
       }).lean(),
     ]);
 
+    const hasAttendanceHistory =
+      foundUser || yearlyAttendances.length > 0
+        ? true
+        : await Attendance.exists({ userId });
     const user =
       foundUser ||
-      (yearlyAttendances.length > 0
+      (hasAttendanceHistory
         ? {
             _id: new mongoose.Types.ObjectId(userId),
             name: "Deleted Employee",
             role: "employee",
             department: "Unknown",
             employeeId: null,
-            createdAt: yearlyAttendances[0].punchInTime || new Date(),
+            createdAt: yearlyAttendances[0]?.punchInTime || new Date(),
           }
         : null);
 

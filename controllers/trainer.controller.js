@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const User = require("../models/user.model");
 const Project = require("../models/project.model");
 const Task = require("../models/task.model");
+const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 
 const getTrainerDashboard = async (req, res) => {
   try {
@@ -9,8 +10,15 @@ const getTrainerDashboard = async (req, res) => {
 
     const trainer = await User.findById(trainerId).select("-password");
 
-    const [projectsCount, tasksCount, recentProjects, recentTasks] =
-      await Promise.all([
+    const [
+      projectsCount,
+      tasksCount,
+      recentProjects,
+      recentTasks,
+      creatorVideosCount,
+      pendingCreatorVideosCount,
+      recentCreatorVideos,
+    ] = await Promise.all([
         Project.countDocuments({ trainerId }),
         Task.countDocuments({ trainerId }),
         Project.find({ trainerId })
@@ -27,6 +35,19 @@ const getTrainerDashboard = async (req, res) => {
           .populate("submissions.employeeId", "name email")
           .populate("assignedBy", "name email role")
           .sort({ createdAt: -1 }),
+        ContentCreatorVideo.countDocuments({ trainerId }),
+        ContentCreatorVideo.countDocuments({
+          trainerId,
+          reviewStatus: "pending",
+        }),
+        ContentCreatorVideo.find({ trainerId })
+          .populate("creatorId", "name email profilePhoto")
+          .populate(
+            "taskId",
+            "title script topic description taskDate scheduleType periodStart periodEnd periodMonth videoCount logoUrl status",
+          )
+          .sort({ submittedAt: -1 })
+          .limit(5),
       ]);
 
     res.status(200).json({
@@ -36,9 +57,12 @@ const getTrainerDashboard = async (req, res) => {
       stats: {
         totalAssignedProjects: projectsCount,
         totalAssignedTasks: tasksCount,
+        totalCreatorVideoSubmissions: creatorVideosCount,
+        pendingCreatorVideoReviews: pendingCreatorVideosCount,
       },
       recentProjects,
       recentTasks,
+      recentCreatorVideos,
     });
   } catch (error) {
     res.status(500).json({

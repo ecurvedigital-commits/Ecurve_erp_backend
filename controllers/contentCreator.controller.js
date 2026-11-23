@@ -3,6 +3,7 @@ const User = require("../models/user.model");
 const ContentCreatorContract = require("../models/contentCreatorContract.model");
 const ContentCreatorTask = require("../models/contentCreatorTask.model");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
+const { uploadToCloudinary } = require("../config/cloudinary");
 
 const getCurrentMonth = () => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -60,6 +61,84 @@ const isValidDateOnly = (value) => {
     !Number.isNaN(date.getTime()) &&
     date.toISOString().slice(0, 10) === value
   );
+};
+
+const getTaskSchedule = (scheduleType, body) => {
+  if (!["daily", "weekly", "monthly"].includes(scheduleType)) {
+    return null;
+  }
+
+  if (scheduleType === "daily") {
+    const taskDate = body.taskDate || body.periodStart;
+    if (!isValidDateOnly(taskDate)) {
+      return null;
+    }
+
+    return {
+      scheduleType,
+      periodStart: taskDate,
+      periodEnd: taskDate,
+      periodMonth: taskDate.slice(0, 7),
+      taskDate,
+    };
+  }
+
+  if (scheduleType === "weekly") {
+    const weekStart = body.weekStart || body.periodStart;
+    if (!isValidDateOnly(weekStart)) {
+      return null;
+    }
+
+    const start = new Date(`${weekStart}T00:00:00.000Z`);
+    if (start.getUTCDay() !== 1) {
+      return null;
+    }
+
+    const weekEnd = new Date(start.getTime() + 6 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    return {
+      scheduleType,
+      periodStart: weekStart,
+      periodEnd: weekEnd,
+      periodMonth: weekStart.slice(0, 7),
+      taskDate: weekStart,
+    };
+  }
+
+  const month = body.month || body.periodMonth;
+  if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    return null;
+  }
+
+  const [year, monthNumber] = month.split("-").map(Number);
+  if (year < 1900 || year > 9999) {
+    return null;
+  }
+  const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  return {
+    scheduleType,
+    periodStart: `${month}-01`,
+    periodEnd: `${month}-${String(lastDay).padStart(2, "0")}`,
+    periodMonth: month,
+    taskDate: `${month}-01`,
+  };
+};
+
+const getLogoUrl = (value) => {
+  if (value === undefined || value === null || value === "") {
+    return "";
+  }
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  try {
+    const url = new URL(value.trim());
+    return ["http:", "https:"].includes(url.protocol) ? url.toString() : null;
+  } catch {
+    return null;
+  }
 };
 
 const getCreatorProfile = async (req, res) => {
@@ -130,7 +209,16 @@ const getCreatorDashboard = async (req, res) => {
           .lean(),
         ContentCreatorTask.find({
           creatorId,
-          taskDate: { $gte: range.startDate, $lt: range.nextMonthDate },
+          $or: [
+            {
+              periodStart: { $lt: range.nextMonthDate },
+              periodEnd: { $gte: range.startDate },
+            },
+            {
+              periodStart: { $exists: false },
+              taskDate: { $gte: range.startDate, $lt: range.nextMonthDate },
+            },
+          ],
         })
           .populate("trainerId", "name email")
           .sort({ taskDate: 1, createdAt: -1 })
@@ -142,7 +230,10 @@ const getCreatorDashboard = async (req, res) => {
             { reviewedAt: { $gte: range.start, $lt: range.end } },
           ],
         })
-          .populate("taskId", "topic description taskDate")
+          .populate(
+            "taskId",
+            "topic description title script taskDate scheduleType periodStart periodEnd periodMonth videoCount logoUrl status",
+          )
           .populate("reviewedBy", "name email role")
           .sort({ submittedAt: -1 })
           .lean(),
@@ -170,6 +261,62 @@ const getCreatorDashboard = async (req, res) => {
       });
     }
 
+    const taskVideos = tasks.length
+      ? await ContentCreatorVideo.find({
+          creatorId,
+          taskId: { $in: tasks.map((task) => task._id) },
+        })
+          .populate("reviewedBy", "name email role")
+          .sort({ submittedAt: -1 })
+          .lean()
+      : [];
+    const videosByTask = new Map();
+    for (const video of taskVideos) {
+      const taskId = video.taskId.toString();
+      const submissions = videosByTask.get(taskId) || [];
+      submissions.push(video);
+      videosByTask.set(taskId, submissions);
+    }
+
+    const dashboardTasks = tasks.map((task) => {
+      const submissions = videosByTask.get(task._id.toString()) || [];
+      const approvedCount = submissions.filter(
+        (video) => video.reviewStatus === "approved",
+      ).length;
+      const pendingCount = submissions.filter(
+        (video) => video.reviewStatus === "pending",
+      ).length;
+      const videoCount = task.videoCount || 1;
+
+      return {
+        ...task,
+        scheduleType: task.scheduleType || "daily",
+        title: task.title || task.topic,
+        script: task.script || task.description,
+        status:
+          task.status ||
+          (pendingCount > 0 || approvedCount > 0 ? "In Progress" : "Assigned"),
+        videos: submissions,
+        progress: {
+          requiredVideos: videoCount,
+          approvedVideos: approvedCount,
+          pendingReview: pendingCount,
+          rejectedVideos: submissions.filter(
+            (video) => video.reviewStatus === "rejected",
+          ).length,
+          remainingVideos: Math.max(
+            0,
+            videoCount - approvedCount - pendingCount,
+          ),
+        },
+      };
+    });
+    const tasksBySchedule = {
+      daily: dashboardTasks.filter((task) => task.scheduleType === "daily"),
+      weekly: dashboardTasks.filter((task) => task.scheduleType === "weekly"),
+      monthly: dashboardTasks.filter((task) => task.scheduleType === "monthly"),
+    };
+
     const monthlyVideoTarget = contract?.monthlyVideoTarget || 0;
 
     return res.status(200).json({
@@ -189,7 +336,23 @@ const getCreatorDashboard = async (req, res) => {
             monthlyVideoTarget - approvedVideos,
           ),
         },
-        tasks,
+        taskSummary: {
+          total: dashboardTasks.length,
+          assigned: dashboardTasks.filter(
+            (task) => task.status === "Assigned",
+          ).length,
+          inProgress: dashboardTasks.filter(
+            (task) => task.status === "In Progress",
+          ).length,
+          completed: dashboardTasks.filter(
+            (task) => task.status === "Completed",
+          ).length,
+          daily: tasksBySchedule.daily.length,
+          weekly: tasksBySchedule.weekly.length,
+          monthly: tasksBySchedule.monthly.length,
+        },
+        tasks: dashboardTasks,
+        tasksBySchedule,
         videos,
       },
     });
@@ -243,18 +406,16 @@ const submitCreatorVideo = async (req, res) => {
       });
     }
 
-    const existingSubmission = await ContentCreatorVideo.findOne({
+    const activeSubmissionCount = await ContentCreatorVideo.countDocuments({
       taskId,
       creatorId: req.user.userId,
       reviewStatus: { $in: ["pending", "approved"] },
     });
-    if (existingSubmission) {
+    const taskVideoLimit = task.videoCount || 1;
+    if (activeSubmissionCount >= taskVideoLimit) {
       return res.status(409).json({
         success: false,
-        message:
-          existingSubmission.reviewStatus === "approved"
-            ? "This task already has an approved video"
-            : "This task already has a video awaiting review",
+        message: `This task allows ${taskVideoLimit} video submission(s); all slots are pending review or approved`,
       });
     }
 
@@ -264,11 +425,18 @@ const submitCreatorVideo = async (req, res) => {
       taskId: task._id,
       videoUrl: parsedUrl.toString(),
     });
+    task.status = "In Progress";
+    await task.save();
 
     return res.status(201).json({
       success: true,
       message: "Video submitted for trainer review",
       video,
+      task: {
+        _id: task._id,
+        status: task.status,
+        videoCount: taskVideoLimit,
+      },
     });
   } catch (error) {
     return res.status(500).json({
@@ -409,19 +577,45 @@ const setCreatorContract = async (req, res) => {
 
 const createCreatorTask = async (req, res) => {
   try {
-    const { creatorId, topic, description, taskDate } = req.body;
+    const {
+      creatorId,
+      topic,
+      title: requestedTitle,
+      description,
+      script: requestedScript,
+      taskDate,
+      scheduleType: requestedScheduleType,
+      videoCount: requestedVideoCount,
+      logoUrl: requestedLogoUrl,
+    } = req.body;
+    const title = requestedTitle ?? topic;
+    const script = requestedScript ?? description;
+    const scheduleType = requestedScheduleType || "daily";
+    const videoCount =
+      requestedVideoCount === undefined || requestedVideoCount === ""
+        ? 1
+        : Number(requestedVideoCount);
+    const schedule = getTaskSchedule(scheduleType, {
+      ...req.body,
+      taskDate,
+    });
+    const logoUrl = getLogoUrl(requestedLogoUrl);
+
     if (
       !mongoose.isValidObjectId(creatorId) ||
-      typeof topic !== "string" ||
-      !topic.trim() ||
-      typeof description !== "string" ||
-      !description.trim() ||
-      !isValidDateOnly(taskDate)
+      typeof title !== "string" ||
+      !title.trim() ||
+      typeof script !== "string" ||
+      !script.trim() ||
+      !schedule ||
+      !Number.isInteger(videoCount) ||
+      videoCount < 1 ||
+      logoUrl === null
     ) {
       return res.status(400).json({
         success: false,
         message:
-          "creatorId, topic, description, and valid taskDate (YYYY-MM-DD) are required",
+          "creatorId, title, script, valid daily/weekly/monthly schedule, positive integer videoCount, and valid logoUrl are required",
       });
     }
 
@@ -436,12 +630,19 @@ const createCreatorTask = async (req, res) => {
       });
     }
 
+    const uploadedLogoUrl = req.file
+      ? await uploadToCloudinary(req.file.buffer, "content_creator_logos")
+      : logoUrl;
     const task = await ContentCreatorTask.create({
       creatorId,
       trainerId: req.user.userId,
-      topic: topic.trim(),
-      description: description.trim(),
-      taskDate,
+      topic: title.trim(),
+      title: title.trim(),
+      description: script.trim(),
+      script: script.trim(),
+      ...schedule,
+      videoCount,
+      logoUrl: uploadedLogoUrl,
     });
 
     return res.status(201).json({
@@ -478,7 +679,16 @@ const getTrainerCreatorTasks = async (req, res) => {
           message: "month must be in YYYY-MM format",
         });
       }
-      filter.taskDate = { $gte: range.startDate, $lt: range.nextMonthDate };
+      filter.$or = [
+        {
+          periodStart: { $lt: range.nextMonthDate },
+          periodEnd: { $gte: range.startDate },
+        },
+        {
+          periodStart: { $exists: false },
+          taskDate: { $gte: range.startDate, $lt: range.nextMonthDate },
+        },
+      ];
     }
 
     const tasks = await ContentCreatorTask.find(filter)
@@ -501,7 +711,22 @@ const getTrainerCreatorTasks = async (req, res) => {
 const updateCreatorTask = async (req, res) => {
   try {
     const { taskId } = req.params;
-    const { topic, description, taskDate } = req.body;
+    const {
+      topic,
+      title: requestedTitle,
+      description,
+      script: requestedScript,
+      taskDate,
+      scheduleType,
+      videoCount: requestedVideoCount,
+      logoUrl: requestedLogoUrl,
+    } = req.body;
+    const title = requestedTitle ?? topic;
+    const script = requestedScript ?? description;
+    const videoCount =
+      requestedVideoCount === undefined || requestedVideoCount === ""
+        ? undefined
+        : Number(requestedVideoCount);
     if (!mongoose.isValidObjectId(taskId)) {
       return res.status(400).json({
         success: false,
@@ -510,15 +735,28 @@ const updateCreatorTask = async (req, res) => {
     }
 
     if (
-      (topic !== undefined && (typeof topic !== "string" || !topic.trim())) ||
-      (description !== undefined &&
-        (typeof description !== "string" || !description.trim())) ||
-      (taskDate !== undefined && !isValidDateOnly(taskDate)) ||
-      (topic === undefined && description === undefined && taskDate === undefined)
+      (title !== undefined && (typeof title !== "string" || !title.trim())) ||
+      (script !== undefined && (typeof script !== "string" || !script.trim())) ||
+      (requestedVideoCount !== undefined &&
+        (!Number.isInteger(videoCount) || videoCount < 1)) ||
+      (requestedLogoUrl !== undefined && getLogoUrl(requestedLogoUrl) === null) ||
+      (scheduleType !== undefined &&
+        !getTaskSchedule(scheduleType, { ...req.body, taskDate })) ||
+      (taskDate !== undefined &&
+        scheduleType === undefined &&
+        !isValidDateOnly(taskDate)) ||
+      (req.file === undefined &&
+        requestedLogoUrl === undefined &&
+        title === undefined &&
+        script === undefined &&
+        requestedVideoCount === undefined &&
+        taskDate === undefined &&
+        scheduleType === undefined)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Provide a non-empty topic, description, or valid taskDate to update",
+        message:
+          "Provide valid title/script, schedule, videoCount, or logoUrl fields to update",
       });
     }
 
@@ -533,9 +771,28 @@ const updateCreatorTask = async (req, res) => {
       });
     }
 
-    if (topic !== undefined) task.topic = topic.trim();
-    if (description !== undefined) task.description = description.trim();
-    if (taskDate !== undefined) task.taskDate = taskDate;
+    if (title !== undefined) {
+      task.topic = title.trim();
+      task.title = title.trim();
+    }
+    if (script !== undefined) {
+      task.description = script.trim();
+      task.script = script.trim();
+    }
+    if (requestedVideoCount !== undefined) task.videoCount = videoCount;
+    if (scheduleType !== undefined) {
+      Object.assign(task, getTaskSchedule(scheduleType, { ...req.body, taskDate }));
+    } else if (taskDate !== undefined) {
+      Object.assign(task, getTaskSchedule("daily", { taskDate }));
+    }
+    if (req.file) {
+      task.logoUrl = await uploadToCloudinary(
+        req.file.buffer,
+        "content_creator_logos",
+      );
+    } else if (requestedLogoUrl !== undefined) {
+      task.logoUrl = getLogoUrl(requestedLogoUrl);
+    }
     await task.save();
 
     return res.status(200).json({
@@ -637,7 +894,10 @@ const getTrainerCreatorVideos = async (req, res) => {
 
     const videos = await ContentCreatorVideo.find(filter)
       .populate("creatorId", "name email profilePhoto")
-      .populate("taskId", "topic description taskDate")
+      .populate(
+        "taskId",
+        "topic description title script taskDate scheduleType periodStart periodEnd periodMonth videoCount logoUrl status",
+      )
       .populate("reviewedBy", "name email role")
       .sort({ submittedAt: -1 });
 
@@ -694,21 +954,58 @@ const reviewCreatorVideo = async (req, res) => {
       });
     }
 
+    const task = await ContentCreatorTask.findOne({
+      _id: video.taskId,
+      trainerId: req.user.userId,
+    });
+    if (!task) {
+      return res.status(409).json({
+        success: false,
+        message: "The assigned task for this video no longer exists",
+      });
+    }
+
     video.reviewStatus = normalizedStatus;
     video.reviewedAt = new Date();
     video.reviewedBy = req.user.userId;
     video.reviewComment = comment ? comment.trim() : "";
     await video.save();
 
+    const approvedCount = await ContentCreatorVideo.countDocuments({
+      taskId: task._id,
+      reviewStatus: "approved",
+    });
+    if (approvedCount >= (task.videoCount || 1)) {
+      task.status = "Completed";
+      task.completedAt = new Date();
+      task.completedBy = req.user.userId;
+    } else {
+      task.status = "In Progress";
+      task.completedAt = null;
+      task.completedBy = null;
+    }
+    await task.save();
+
     const reviewedVideo = await ContentCreatorVideo.findById(video._id)
       .populate("creatorId", "name email")
-      .populate("taskId", "topic description taskDate")
+      .populate(
+        "taskId",
+        "topic description title script taskDate scheduleType periodStart periodEnd periodMonth videoCount logoUrl status",
+      )
       .populate("reviewedBy", "name email role");
 
     return res.status(200).json({
       success: true,
       message: `Video ${normalizedStatus}`,
       video: reviewedVideo,
+      task: {
+        _id: task._id,
+        status: task.status,
+        completedAt: task.completedAt,
+        completedBy: task.completedBy,
+        approvedVideos: approvedCount,
+        requiredVideos: task.videoCount || 1,
+      },
     });
   } catch (error) {
     return res.status(500).json({
