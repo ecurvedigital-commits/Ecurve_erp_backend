@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const User = require("../models/user.model");
 const Attendance = require("../models/attendance.model");
 const Salary = require("../models/salary");
@@ -103,6 +104,12 @@ const getHrmsMonthlyReport = async (req, res) => {
         message: "userId is required",
       });
     }
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "userId must be a valid ID",
+      });
+    }
 
     const monthIndex =
       typeof month === "string" && isNaN(month)
@@ -151,6 +158,26 @@ const getHrmsMonthlyReport = async (req, res) => {
     }
 
     const baseSalary = salaryDoc?.amount || 0;
+    const attendanceRecords = attendances
+      .slice()
+      .sort((first, second) => first.date - second.date)
+      .map((record) => ({
+        date: record.date,
+        fullDateString: record.fullDateString || null,
+        day: record.day || null,
+        punchInTime: record.punchInTime || null,
+        punchOutTime: record.punchOutTime || null,
+        inTime: record.time || "-",
+        outTime: record.punchOutFormattedTime || "-",
+        totalHours: record.totalHours || "-",
+        status: record.status || "punched-in",
+      }));
+    const punchInCount = attendances.filter(
+      (record) => record.punchInTime || record.time,
+    ).length;
+    const punchOutCount = attendances.filter(
+      (record) => record.punchOutTime || record.punchOutFormattedTime,
+    ).length;
     const attendanceMap = new Map();
     attendances.forEach((record) => {
       attendanceMap.set(record.date, record);
@@ -299,6 +326,8 @@ const getHrmsMonthlyReport = async (req, res) => {
         summary: {
           workingDays: workingDaysCount,
           weekends: weekendsCount,
+          punchInCount,
+          punchOutCount,
           present: presentCount,
           absent: absentCount,
           unapprovedAbsenceDays: absentCount,
@@ -320,6 +349,7 @@ const getHrmsMonthlyReport = async (req, res) => {
           sundayDeduction,
           paidCasualLeaveDays,
         },
+        attendanceRecords,
         calendar,
       },
     });
@@ -342,6 +372,12 @@ const getHrmsYearlyReport = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "userId is required",
+      });
+    }
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "userId must be a valid ID",
       });
     }
 
@@ -401,11 +437,33 @@ const getHrmsYearlyReport = async (req, res) => {
     let totalYearPaidCasualLeaveDays = 0;
     let totalYearSundayDeduction = 0;
     let totalYearSundayDeductionDays = 0;
+    let totalYearPunchIns = 0;
+    let totalYearPunchOuts = 0;
     const reportToday = new Date();
 
     const monthlyBreakdown = MONTH_NAMES.map((mName, mIdx) => {
       const records = attendanceByMonth[mName] || [];
       const attendanceMap = new Map(records.map((record) => [record.date, record]));
+      const attendanceRecords = records
+        .slice()
+        .sort((first, second) => first.date - second.date)
+        .map((record) => ({
+          date: record.date,
+          fullDateString: record.fullDateString || null,
+          day: record.day || null,
+          punchInTime: record.punchInTime || null,
+          punchOutTime: record.punchOutTime || null,
+          inTime: record.time || "-",
+          outTime: record.punchOutFormattedTime || "-",
+          totalHours: record.totalHours || "-",
+          status: record.status || "punched-in",
+        }));
+      const punchInCount = records.filter(
+        (record) => record.punchInTime || record.time,
+      ).length;
+      const punchOutCount = records.filter(
+        (record) => record.punchOutTime || record.punchOutFormattedTime,
+      ).length;
       const approvedLeaveByDay = getApprovedLeaveByDay(
         approvedYearlyLeaves,
         yearNum,
@@ -482,6 +540,8 @@ const getHrmsYearlyReport = async (req, res) => {
       totalYearPaidCasualLeaveDays += paidCasualLeaveDays;
       totalYearSundayDeduction += sundayDeduction;
       totalYearSundayDeductionDays += sundayDeductionDays;
+      totalYearPunchIns += punchInCount;
+      totalYearPunchOuts += punchOutCount;
 
       const leaveQuota = getCasualLeaveQuota(
         yearlyLeaves,
@@ -502,6 +562,9 @@ const getHrmsYearlyReport = async (req, res) => {
         paidCasualLeaveDays,
         unpaidLeaveDays,
         weekends,
+        punchInCount,
+        punchOutCount,
+        attendanceRecords,
         payableDays,
         earnedSalary,
         deduction,
@@ -541,6 +604,8 @@ const getHrmsYearlyReport = async (req, res) => {
           totalYearPaidCasualLeaveDays,
           totalYearSundayDeduction,
           totalYearSundayDeductionDays,
+          totalYearPunchIns,
+          totalYearPunchOuts,
         },
         months: monthlyBreakdown,
       },
