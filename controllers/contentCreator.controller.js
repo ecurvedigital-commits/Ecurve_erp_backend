@@ -829,21 +829,16 @@ const deleteCreatorTask = async (req, res) => {
       });
     }
 
-    const hasSubmissions = await ContentCreatorVideo.exists({
+    const submissionDeleteResult = await ContentCreatorVideo.deleteMany({
       taskId: task._id,
+      trainerId: req.user.userId,
     });
-    if (hasSubmissions) {
-      return res.status(409).json({
-        success: false,
-        message: "A task with submitted videos cannot be deleted",
-      });
-    }
-
     await task.deleteOne();
 
     return res.status(200).json({
       success: true,
       message: "Content task deleted",
+      deletedVideoSubmissions: submissionDeleteResult.deletedCount,
     });
   } catch (error) {
     return res.status(500).json({
