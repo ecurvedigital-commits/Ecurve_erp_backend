@@ -52,17 +52,33 @@ const getHrmsEmployees = async (req, res) => {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
 
-    const employees = await User.find({ role: { $ne: "admin" } })
-      .select("name email role department employeeId")
-      .lean();
-
-    const userIds = employees.map((emp) => emp._id);
+    const [employees, attendanceUserIds] = await Promise.all([
+      User.find({ role: { $ne: "admin" } })
+        .select("name email role department employeeId isActive")
+        .lean(),
+      Attendance.distinct("userId", { userId: { $ne: null } }),
+    ]);
+    const employeeIds = new Set(
+      employees.map((employee) => employee._id.toString()),
+    );
+    const archivedEmployees = attendanceUserIds
+      .filter((userId) => !employeeIds.has(userId.toString()))
+      .map((userId) => ({
+        _id: userId,
+        name: "Deleted Employee",
+        role: "employee",
+        department: "Unknown",
+        employeeId: null,
+        isActive: false,
+      }));
+    const allEmployees = [...employees, ...archivedEmployees];
+    const userIds = allEmployees.map((emp) => emp._id);
     const salaries = await Salary.find({ userId: { $in: userIds } }).lean();
 
     const salaryMap = new Map();
     salaries.forEach((s) => salaryMap.set(s.userId.toString(), s.amount));
 
-    const data = employees.map((emp) => {
+    const data = allEmployees.map((emp) => {
       const nameParts = (emp.name || "E").trim().split(" ");
       const avatar =
         nameParts.length > 1
@@ -77,6 +93,7 @@ const getHrmsEmployees = async (req, res) => {
         department: emp.department || "General",
         avatar,
         baseSalary: salaryMap.get(emp._id.toString()) || 0,
+        isActive: emp.isActive !== false,
       };
     });
 
@@ -135,7 +152,7 @@ const getHrmsMonthlyReport = async (req, res) => {
     const firstDayIndex = new Date(yearNum, monthIndex, 1).getDay();
     const nextMonthStart = new Date(Date.UTC(yearNum, monthIndex + 1, 1));
 
-    const [user, salaryDoc, attendances, monthLeaves] = await Promise.all([
+    const [foundUser, salaryDoc, attendances, monthLeaves] = await Promise.all([
       User.findById(userId)
         .select("name email role department employeeId createdAt")
         .lean(),
@@ -150,6 +167,19 @@ const getHrmsMonthlyReport = async (req, res) => {
         startDate: { $lt: nextMonthStart },
       }).lean(),
     ]);
+
+    const user =
+      foundUser ||
+      (attendances.length > 0
+        ? {
+            _id: new mongoose.Types.ObjectId(userId),
+            name: "Deleted Employee",
+            role: "employee",
+            department: "Unknown",
+            employeeId: null,
+            createdAt: attendances[0].punchInTime || new Date(),
+          }
+        : null);
 
     if (!user) {
       return res
@@ -391,7 +421,7 @@ const getHrmsYearlyReport = async (req, res) => {
 
     const nextYearStart = new Date(Date.UTC(yearNum + 1, 0, 1));
 
-    const [user, salaryDoc, yearlyAttendances, yearlyLeaves] =
+    const [foundUser, salaryDoc, yearlyAttendances, yearlyLeaves] =
       await Promise.all([
       User.findById(userId)
         .select("name email role department employeeId createdAt")
@@ -406,6 +436,19 @@ const getHrmsYearlyReport = async (req, res) => {
         startDate: { $lt: nextYearStart },
       }).lean(),
     ]);
+
+    const user =
+      foundUser ||
+      (yearlyAttendances.length > 0
+        ? {
+            _id: new mongoose.Types.ObjectId(userId),
+            name: "Deleted Employee",
+            role: "employee",
+            department: "Unknown",
+            employeeId: null,
+            createdAt: yearlyAttendances[0].punchInTime || new Date(),
+          }
+        : null);
 
     if (!user) {
       return res

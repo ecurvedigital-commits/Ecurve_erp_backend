@@ -50,10 +50,10 @@ const loginStaffRole = async (req, res, expectedRole) => {
       });
     }
 
-    if (user.role === "content_creator" && user.isActive === false) {
+    if (user.isActive === false) {
       return res.status(403).json({
         success: false,
-        message: "This content creator account is inactive",
+        message: "This account is inactive",
       });
     }
 
@@ -890,22 +890,34 @@ const deleteEmployee = async (req, res) => {
   try {
     const { userId } = req.params;
 
-    const user = await User.findById(userId);
-    if (!user) {
-      return res.status(404).json({
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({
         success: false,
-        message: "User not found",
+        message: "A valid employee ID is required",
       });
     }
 
-    await User.findByIdAndDelete(userId);
+    const user = await User.findOne({ _id: userId, role: "employee" });
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "Employee not found",
+      });
+    }
 
-    res.status(200).json({
+    user.isActive = false;
+    await user.save();
+
+    return res.status(200).json({
       success: true,
-      message: "Employee deleted successfully",
+      message: "Employee deactivated; attendance history has been retained",
+      data: {
+        id: user._id,
+        isActive: user.isActive,
+      },
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
