@@ -62,6 +62,46 @@ const isValidDateOnly = (value) => {
   );
 };
 
+const getCreatorProfile = async (req, res) => {
+  try {
+    const [creator, contract] = await Promise.all([
+      User.findById(req.user.userId)
+        .select("name email role phone designation department profilePhoto")
+        .lean(),
+      ContentCreatorContract.findOne({ creatorId: req.user.userId })
+        .populate("trainerId", "name email")
+        .lean(),
+    ]);
+
+    if (!creator) {
+      return res.status(404).json({
+        success: false,
+        message: "Content creator not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        profile: creator,
+        contract: contract
+          ? {
+              _id: contract._id,
+              monthlyVideoTarget: contract.monthlyVideoTarget,
+              monthlySalary: contract.monthlySalary,
+              trainer: contract.trainerId || null,
+            }
+          : null,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getCreatorDashboard = async (req, res) => {
   try {
     const range = getMonthRange(req.query.month);
@@ -256,7 +296,11 @@ const getTrainerContentCreators = async (req, res) => {
     const availableCreators = creators
       .filter((creator) => {
         const contract = contractByCreator.get(creator._id.toString());
-        return !contract || contract.trainerId.toString() === req.user.userId;
+        return (
+          !contract ||
+          !contract.trainerId ||
+          contract.trainerId.toString() === req.user.userId
+        );
       })
       .map((creator) => ({
         ...creator,
@@ -321,7 +365,10 @@ const setCreatorContract = async (req, res) => {
     }
 
     const currentContract = await ContentCreatorContract.findOne({ creatorId });
-    if (currentContract && currentContract.trainerId.toString() !== req.user.userId) {
+    if (
+      currentContract?.trainerId &&
+      currentContract.trainerId.toString() !== req.user.userId
+    ) {
       return res.status(409).json({
         success: false,
         message: "This content creator already has a contract with another trainer",
@@ -672,6 +719,7 @@ const reviewCreatorVideo = async (req, res) => {
 };
 
 module.exports = {
+  getCreatorProfile,
   getCreatorDashboard,
   submitCreatorVideo,
   getTrainerContentCreators,

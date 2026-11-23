@@ -98,12 +98,46 @@ const loginContentCreator = (req, res) =>
 
 const createStaffUser = async (req, res, role) => {
   try {
-    const { name, email, password, phone, designation, department } = req.body;
+    const {
+      name,
+      email,
+      password,
+      phone,
+      designation,
+      department,
+      monthlySalary,
+      monthlyVideoTarget,
+    } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({
         success: false,
         message: "Name, email, and password are required",
+      });
+    }
+
+    const creatorSalary =
+      typeof monthlySalary === "number" ||
+      (typeof monthlySalary === "string" && monthlySalary.trim() !== "")
+        ? Number(monthlySalary)
+        : NaN;
+    const creatorVideoTarget =
+      typeof monthlyVideoTarget === "number" ||
+      (typeof monthlyVideoTarget === "string" &&
+        monthlyVideoTarget.trim() !== "")
+        ? Number(monthlyVideoTarget)
+        : NaN;
+    if (
+      role === "content_creator" &&
+      (!Number.isFinite(creatorSalary) ||
+        creatorSalary < 0 ||
+        !Number.isInteger(creatorVideoTarget) ||
+        creatorVideoTarget < 1)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "A positive integer monthlyVideoTarget and non-negative monthlySalary are required when creating a content creator",
       });
     }
 
@@ -135,6 +169,20 @@ const createStaffUser = async (req, res, role) => {
       profilePhoto: profilePhotoUrl,
     });
 
+    let creatorContract = null;
+    if (role === "content_creator") {
+      try {
+        creatorContract = await ContentCreatorContract.create({
+          creatorId: newUser._id,
+          monthlyVideoTarget: creatorVideoTarget,
+          monthlySalary: creatorSalary,
+        });
+      } catch (error) {
+        await User.findByIdAndDelete(newUser._id);
+        throw error;
+      }
+    }
+
     res.status(201).json({
       success: true,
       message: `${role} account created successfully`,
@@ -148,6 +196,13 @@ const createStaffUser = async (req, res, role) => {
         department: newUser.department,
         profilePhoto: newUser.profilePhoto,
         isActive: newUser.isActive !== false,
+        ...(creatorContract
+          ? {
+              monthlySalary: creatorContract.monthlySalary,
+              monthlyVideoTarget: creatorContract.monthlyVideoTarget,
+              contract: creatorContract,
+            }
+          : {}),
       },
     });
   } catch (error) {
@@ -185,6 +240,15 @@ const getContentCreators = async (req, res) => {
       .select("-password")
       .sort({ createdAt: -1 })
       .lean();
+    const creatorIds = creators.map((creator) => creator._id);
+    const contracts = await ContentCreatorContract.find({
+      creatorId: { $in: creatorIds },
+    })
+      .select("creatorId trainerId monthlyVideoTarget monthlySalary")
+      .lean();
+    const contractByCreator = new Map(
+      contracts.map((contract) => [contract.creatorId.toString(), contract]),
+    );
 
     return res.status(200).json({
       success: true,
@@ -192,6 +256,9 @@ const getContentCreators = async (req, res) => {
       creators: creators.map((creator) => ({
         ...creator,
         isActive: creator.isActive !== false,
+        contract: contractByCreator.get(creator._id.toString()) || null,
+        monthlySalary:
+          contractByCreator.get(creator._id.toString())?.monthlySalary ?? null,
       })),
     });
   } catch (error) {
@@ -212,12 +279,17 @@ const getContentCreator = async (req, res) => {
       });
     }
 
-    const creator = await User.findOne({
-      _id: userId,
-      role: "content_creator",
-    })
-      .select("-password")
-      .lean();
+    const [creator, contract] = await Promise.all([
+      User.findOne({
+        _id: userId,
+        role: "content_creator",
+      })
+        .select("-password")
+        .lean(),
+      ContentCreatorContract.findOne({ creatorId: userId })
+        .select("creatorId trainerId monthlyVideoTarget monthlySalary")
+        .lean(),
+    ]);
     if (!creator) {
       return res.status(404).json({
         success: false,
@@ -227,7 +299,78 @@ const getContentCreator = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      creator: { ...creator, isActive: creator.isActive !== false },
+      creator: {
+        ...creator,
+        isActive: creator.isActive !== false,
+        contract,
+        monthlySalary: contract?.monthlySalary ?? null,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const updateContentCreatorContract = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { monthlyVideoTarget, monthlySalary } = req.body || {};
+    const target =
+      typeof monthlyVideoTarget === "number" ||
+      (typeof monthlyVideoTarget === "string" &&
+        monthlyVideoTarget.trim() !== "")
+        ? Number(monthlyVideoTarget)
+        : NaN;
+    const salary =
+      typeof monthlySalary === "number" ||
+      (typeof monthlySalary === "string" && monthlySalary.trim() !== "")
+        ? Number(monthlySalary)
+        : NaN;
+
+    if (
+      !mongoose.isValidObjectId(userId) ||
+      !Number.isInteger(target) ||
+      target < 1 ||
+      !Number.isFinite(salary) ||
+      salary < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "A valid userId, positive integer monthlyVideoTarget, and non-negative monthlySalary are required",
+      });
+    }
+
+    const creator = await User.findOne({
+      _id: userId,
+      role: "content_creator",
+    }).select("_id");
+    if (!creator) {
+      return res.status(404).json({
+        success: false,
+        message: "Content creator not found",
+      });
+    }
+
+    const contract = await ContentCreatorContract.findOneAndUpdate(
+      { creatorId: userId },
+      {
+        $set: {
+          monthlyVideoTarget: target,
+          monthlySalary: salary,
+        },
+        $setOnInsert: { creatorId: userId },
+      },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    ).populate("trainerId", "name email");
+
+    return res.status(200).json({
+      success: true,
+      message: "Content creator contract updated successfully",
+      contract,
     });
   } catch (error) {
     return res.status(500).json({
@@ -819,6 +962,7 @@ module.exports = {
   createContentCreator,
   getContentCreators,
   getContentCreator,
+  updateContentCreatorContract,
   changeContentCreatorPassword,
   updateContentCreatorStatus,
   deleteContentCreator,

@@ -11,6 +11,7 @@ const {
   createContentCreator,
   getContentCreators,
   getContentCreator,
+  updateContentCreatorContract,
   changeContentCreatorPassword,
   updateContentCreatorStatus,
   deleteContentCreator,
@@ -76,6 +77,12 @@ router.post(
 );
 router.get("/content-creators", isAdmin, getContentCreators);
 router.get("/content-creators/:userId", isAdmin, getContentCreator);
+router.put(
+  "/content-creators/:userId/contract",
+  isAdmin,
+  upload.none(),
+  updateContentCreatorContract,
+);
 router.put(
   "/content-creators/:userId/password",
   isAdmin,

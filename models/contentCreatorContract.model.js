@@ -11,12 +11,12 @@ const contentCreatorContractSchema = new mongoose.Schema(
     trainerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      default: null,
     },
     monthlyVideoTarget: {
       type: Number,
-      required: true,
-      min: 1,
+      default: 0,
+      min: 0,
       validate: Number.isInteger,
     },
     monthlySalary: {

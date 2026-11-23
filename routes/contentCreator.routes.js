@@ -1,6 +1,7 @@
 const express = require("express");
 const { loginContentCreator } = require("../controllers/admin.controller");
 const {
+  getCreatorProfile,
   getCreatorDashboard,
   submitCreatorVideo,
 } = require("../controllers/contentCreator.controller");
@@ -18,6 +19,7 @@ router.use(
   requireActiveContentCreator,
 );
 
+router.get("/profile", getCreatorProfile);
 router.get("/dashboard", getCreatorDashboard);
 router.post("/videos", submitCreatorVideo);
 
