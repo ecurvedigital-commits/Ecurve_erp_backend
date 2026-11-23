@@ -8,6 +8,7 @@ const {
   createEmployee,
   createHr,
   createTrainer,
+  createContentCreator,
   getAllUsers,
   getAdminDashboard,
   getAllTrainers,
@@ -61,6 +62,12 @@ router.post(
   isAdmin,
   upload.single("profilePhoto"),
   createTrainer,
+);
+router.post(
+  "/create-content-creator",
+  isAdmin,
+  upload.single("profilePhoto"),
+  createContentCreator,
 );
 router.get("/users", isAdmin, getAllUsers);
 router.get("/dashboard", isAdmin, getAdminDashboard);

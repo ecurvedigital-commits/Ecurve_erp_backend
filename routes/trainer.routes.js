@@ -11,6 +11,16 @@ const {
   assignTaskToEmployee,
   updateTaskStatus,
 } = require("../controllers/trainer.controller");
+const {
+  getTrainerContentCreators,
+  setCreatorContract,
+  createCreatorTask,
+  getTrainerCreatorTasks,
+  updateCreatorTask,
+  deleteCreatorTask,
+  getTrainerCreatorVideos,
+  reviewCreatorVideo,
+} = require("../controllers/contentCreator.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 
@@ -40,5 +50,46 @@ router.patch(
   assignTaskToEmployee,
 );
 router.patch("/tasks/:taskId/status", updateTaskStatus);
+
+router.get(
+  "/content-creators",
+  authorizeRoles("trainer"),
+  getTrainerContentCreators,
+);
+router.put(
+  "/content-creators/:creatorId/contract",
+  authorizeRoles("trainer"),
+  setCreatorContract,
+);
+router.get(
+  "/content-creator-tasks",
+  authorizeRoles("trainer"),
+  getTrainerCreatorTasks,
+);
+router.post(
+  "/content-creator-tasks",
+  authorizeRoles("trainer"),
+  createCreatorTask,
+);
+router.patch(
+  "/content-creator-tasks/:taskId",
+  authorizeRoles("trainer"),
+  updateCreatorTask,
+);
+router.delete(
+  "/content-creator-tasks/:taskId",
+  authorizeRoles("trainer"),
+  deleteCreatorTask,
+);
+router.get(
+  "/content-creator-videos",
+  authorizeRoles("trainer"),
+  getTrainerCreatorVideos,
+);
+router.patch(
+  "/content-creator-videos/:submissionId/review",
+  authorizeRoles("trainer"),
+  reviewCreatorVideo,
+);
 
 module.exports = router;

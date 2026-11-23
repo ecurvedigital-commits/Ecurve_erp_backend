@@ -75,6 +75,8 @@ const loginAdmin = (req, res) => loginStaffRole(req, res, "admin");
 const loginHr = (req, res) => loginStaffRole(req, res, "hr");
 const loginTrainer = (req, res) => loginStaffRole(req, res, "trainer");
 const loginEmployee = (req, res) => loginStaffRole(req, res, "employee");
+const loginContentCreator = (req, res) =>
+  loginStaffRole(req, res, "content_creator");
 
 const createStaffUser = async (req, res, role) => {
   try {
@@ -141,6 +143,8 @@ const createAdmin = (req, res) => createStaffUser(req, res, "admin");
 const createEmployee = (req, res) => createStaffUser(req, res, "employee");
 const createHr = (req, res) => createStaffUser(req, res, "hr");
 const createTrainer = (req, res) => createStaffUser(req, res, "trainer");
+const createContentCreator = (req, res) =>
+  createStaffUser(req, res, "content_creator");
 
 const getAllUsers = async (req, res) => {
   try {
@@ -590,10 +594,12 @@ module.exports = {
   loginHr,
   loginTrainer,
   loginEmployee,
+  loginContentCreator,
   createAdmin,
   createEmployee,
   createHr,
   createTrainer,
+  createContentCreator,
   getAllUsers,
   getAdminDashboard,
   getAllTrainers,

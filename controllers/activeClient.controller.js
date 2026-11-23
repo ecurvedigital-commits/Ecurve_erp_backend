@@ -281,14 +281,28 @@ const submitDailyResponsibility = async (req, res) => {
 const deleteActiveClientProject = async (req, res) => {
   try {
     const { id } = req.params;
-    await ActiveClient.findByIdAndDelete(id);
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid active client ID is required",
+      });
+    }
 
-    res.status(200).json({
+    const project = await ActiveClient.findByIdAndDelete(id);
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Active client project not found",
+      });
+    }
+
+    return res.status(200).json({
       success: true,
       message: "Project deleted successfully",
+      data: { id: project._id },
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
