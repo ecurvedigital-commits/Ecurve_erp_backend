@@ -11,6 +11,7 @@ const {
   createMarketingEmployee,
   getMarketingEmployees,
   updateMarketingEmployeeStatus,
+  deleteMarketingEmployee,
   createContentCreator,
   getContentCreators,
   getContentCreator,
@@ -98,6 +99,11 @@ router.patch(
   isAdmin,
   upload.none(),
   updateMarketingEmployeeStatus,
+);
+router.delete(
+  "/marketing-employees/:userId",
+  isAdmin,
+  deleteMarketingEmployee,
 );
 router.post(
   "/create-content-creator",

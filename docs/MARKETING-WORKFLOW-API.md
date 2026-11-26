@@ -91,6 +91,30 @@ Response (`200`):
 }
 ```
 
+### Admin deletes a marketing employee
+
+`DELETE /api/admin/marketing-employees/:userId` (admin token). This soft-deletes
+the account (`isActive: false`), blocks future login, and retains attendance,
+targets, and submission/review history. Use
+`GET /api/admin/marketing-employees?isActive=false` to find deactivated
+accounts; restore access with the status endpoint above.
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Marketing employee deactivated; attendance, targets, and submission history were retained",
+  "data": {
+    "_id": "665000000000000000000001",
+    "name": "Asha Sharma",
+    "email": "asha@example.com",
+    "role": "marketing_employee",
+    "isActive": false
+  }
+}
+```
+
 ### Admin marketing overview
 
 `GET /api/admin/marketing/dashboard` (admin token). Optional query parameters:
@@ -617,6 +641,37 @@ Example response (`200`):
       "status": "punched-out"
     }
   ]
+}
+```
+
+### View current salary
+
+`GET /api/marketing/salary` (marketing employee token). This reads the latest
+salary saved by the admin and returns the same salary breakdown used by the
+employee panel.
+
+When an admin updates salary using
+`PUT /api/admin/adjust-salary/:userId` with `{ "salary": 50000 }`, the marketing
+employee can call this endpoint to fetch the updated amount.
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "hasSalary": true,
+  "message": "Salary fetched successfully",
+  "data": {
+    "amount": 50000,
+    "formattedAmount": "₹ 50,000",
+    "inHand": 46000,
+    "formattedInHand": "₹ 46,000",
+    "epf": 2500,
+    "tax": 1500,
+    "totalDeductions": 4000,
+    "formattedDeductions": "₹ 4,000",
+    "updatedAt": "2026-11-26T08:30:00.000Z"
+  }
 }
 ```
 

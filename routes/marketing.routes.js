@@ -4,6 +4,7 @@ const {
   getTodayAttendance,
   getMyAttendanceRecords,
 } = require("../controllers/attendance.controller");
+const { getMySalary } = require("../controllers/employee.controller");
 const {
   getMarketingDashboard,
   getMarketingProfile,
@@ -36,6 +37,7 @@ router.patch(
 router.delete("/profile", deleteMarketingProfile);
 router.get("/attendance/today", getTodayAttendance);
 router.get("/attendance", getMyAttendanceRecords);
+router.get("/salary", getMySalary);
 router.get("/submissions", getMarketingSubmissions);
 router.post("/submissions", upload.single("attachment"), submitMarketingWork);
 
