@@ -9,6 +9,7 @@ const {
   createHr,
   createTrainer,
   createMarketingEmployee,
+  createMeetingCoordinator,
   getMarketingEmployees,
   updateMarketingEmployeeStatus,
   deleteMarketingEmployee,
@@ -80,6 +81,12 @@ router.post(
   createEmployee,
 );
 router.post("/create-hr", isAdmin, upload.single("profilePhoto"), createHr);
+router.post(
+  "/create-meeting-coordinator",
+  isAdmin,
+  upload.single("profilePhoto"),
+  createMeetingCoordinator,
+);
 router.post(
   "/create-trainer",
   isAdmin,

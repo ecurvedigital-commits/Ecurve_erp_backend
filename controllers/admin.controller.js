@@ -221,6 +221,8 @@ const createHr = (req, res) => createStaffUser(req, res, "hr");
 const createTrainer = (req, res) => createStaffUser(req, res, "trainer");
 const createMarketingEmployee = (req, res) =>
   createStaffUser(req, res, "marketing_employee");
+const createMeetingCoordinator = (req, res) =>
+  createStaffUser(req, res, "meeting_coordinator");
 const createContentCreator = (req, res) =>
   createStaffUser(req, res, "content_creator");
 
@@ -1284,6 +1286,7 @@ module.exports = {
   createHr,
   createTrainer,
   createMarketingEmployee,
+  createMeetingCoordinator,
   getMarketingEmployees,
   updateMarketingEmployeeStatus,
   deleteMarketingEmployee,

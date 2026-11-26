@@ -27,6 +27,7 @@ const userSchema = new mongoose.Schema(
         "employee",
         "content_creator",
         "marketing_employee",
+        "meeting_coordinator",
       ],
       required: true,
     },
