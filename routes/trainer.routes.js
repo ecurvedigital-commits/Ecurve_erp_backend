@@ -23,6 +23,8 @@ const {
 } = require("../controllers/contentCreator.controller");
 const {
   createMarketingTarget,
+  updateMarketingTarget,
+  deleteMarketingTarget,
   getTrainerMarketingEmployees,
   getTrainerMarketingTargets,
   getTrainerMarketingDashboard,
@@ -64,6 +66,8 @@ router.get("/marketing/dashboard", getTrainerMarketingDashboard);
 router.get("/marketing/employees", getTrainerMarketingEmployees);
 router.get("/marketing/targets", getTrainerMarketingTargets);
 router.post("/marketing/targets", createMarketingTarget);
+router.patch("/marketing/targets/:targetId", updateMarketingTarget);
+router.delete("/marketing/targets/:targetId", deleteMarketingTarget);
 router.get("/marketing/submissions", getTrainerMarketingSubmissions);
 router.patch(
   "/marketing/submissions/:submissionId/review",

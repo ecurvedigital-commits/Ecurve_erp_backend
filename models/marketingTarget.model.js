@@ -37,6 +37,11 @@ const marketingTargetSchema = new mongoose.Schema(
       min: 0,
       required: true,
     },
+    isActive: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
   },
   { timestamps: true },
 );

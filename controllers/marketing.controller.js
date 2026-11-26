@@ -184,6 +184,7 @@ const createMarketingTarget = async (req, res) => {
       ...period,
       emailTarget: emails,
       whatsappTarget: whatsapp,
+      isActive: true,
     });
 
     const data = await MarketingTarget.findById(target._id)
@@ -206,6 +207,159 @@ const createMarketingTarget = async (req, res) => {
         message: "A target already exists for this employee and period",
       });
     }
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const updateMarketingTarget = async (req, res) => {
+  try {
+    const { targetId } = req.params;
+    if (!mongoose.isValidObjectId(targetId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid targetId is required",
+      });
+    }
+
+    const targetFilter = {
+      _id: targetId,
+      isActive: { $ne: false },
+    };
+    if (req.user.role !== "admin") {
+      targetFilter.trainerId = req.user.userId;
+    }
+    const target = await MarketingTarget.findOne(targetFilter);
+    if (!target) {
+      return res.status(404).json({
+        success: false,
+        message: "Active target not found or not assigned by you",
+      });
+    }
+
+    const body = req.body || {};
+    const editableFields = [
+      "periodType",
+      "periodStart",
+      "emailTarget",
+      "whatsappTarget",
+    ];
+    if (!editableFields.some((field) => body[field] !== undefined)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "At least one of periodType, periodStart, emailTarget, or whatsappTarget is required",
+      });
+    }
+
+    const periodType =
+      body.periodType === undefined ? target.periodType : body.periodType;
+    const periodStart =
+      body.periodStart === undefined ? target.periodStart : body.periodStart;
+    const period = getTargetPeriod(periodType, periodStart);
+    if (!period) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "periodType must be daily, weekly, or monthly; periodStart must be a valid date (weekly starts Monday, monthly starts on day 01)",
+      });
+    }
+
+    const emailTarget = readNonNegativeInteger(
+      body.emailTarget === undefined ? target.emailTarget : body.emailTarget,
+    );
+    const whatsappTarget = readNonNegativeInteger(
+      body.whatsappTarget === undefined
+        ? target.whatsappTarget
+        : body.whatsappTarget,
+    );
+    if (
+      emailTarget === null ||
+      whatsappTarget === null ||
+      emailTarget + whatsappTarget < 1
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "emailTarget and whatsappTarget must be non-negative integers and their total must be greater than zero",
+      });
+    }
+
+    target.periodType = periodType;
+    target.periodStart = period.periodStart;
+    target.periodEnd = period.periodEnd;
+    target.emailTarget = emailTarget;
+    target.whatsappTarget = whatsappTarget;
+    await target.save();
+
+    const data = await MarketingTarget.findById(target._id)
+      .populate(
+        "marketingEmployeeId",
+        "name email designation department profilePhoto",
+      )
+      .populate("trainerId", "name email")
+      .lean();
+    const [targetWithMetrics] = await getTargetMetrics([data]);
+
+    return res.status(200).json({
+      success: true,
+      message: "Marketing target updated successfully",
+      data: targetWithMetrics,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "A target already exists for this employee and period",
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const deleteMarketingTarget = async (req, res) => {
+  try {
+    const { targetId } = req.params;
+    if (!mongoose.isValidObjectId(targetId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid targetId is required",
+      });
+    }
+
+    const targetFilter = {
+      _id: targetId,
+      isActive: { $ne: false },
+    };
+    if (req.user.role !== "admin") {
+      targetFilter.trainerId = req.user.userId;
+    }
+    const target = await MarketingTarget.findOneAndUpdate(
+      targetFilter,
+      { $set: { isActive: false } },
+      { new: true },
+    )
+      .select("_id isActive")
+      .lean();
+
+    if (!target) {
+      return res.status(404).json({
+        success: false,
+        message: "Active target not found or not assigned by you",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Marketing target deactivated; submission history was preserved",
+      data: target,
+    });
+  } catch (error) {
     return res.status(500).json({
       success: false,
       message: error.message || "Server error",
@@ -238,7 +392,10 @@ const getTrainerMarketingEmployees = async (req, res) => {
 
 const getTrainerMarketingTargets = async (req, res) => {
   try {
-    const filter = { trainerId: req.user.userId };
+    const filter = { isActive: { $ne: false } };
+    if (req.user.role !== "admin") {
+      filter.trainerId = req.user.userId;
+    }
     if (req.query.marketingEmployeeId !== undefined) {
       if (!mongoose.isValidObjectId(req.query.marketingEmployeeId)) {
         return res.status(400).json({
@@ -280,7 +437,7 @@ const getTrainerMarketingDashboard = async (req, res) => {
       assignedMarketingEmployeeIds,
       totalMarketingEmployees,
     ] = await Promise.all([
-      MarketingTarget.find({ trainerId })
+      MarketingTarget.find({ trainerId, isActive: { $ne: false } })
         .populate(
           "marketingEmployeeId",
           "name email designation department profilePhoto",
@@ -291,7 +448,10 @@ const getTrainerMarketingDashboard = async (req, res) => {
         trainerId,
         reviewStatus: "pending",
       }),
-      MarketingTarget.distinct("marketingEmployeeId", { trainerId }),
+      MarketingTarget.distinct("marketingEmployeeId", {
+        trainerId,
+        isActive: { $ne: false },
+      }),
       User.countDocuments({
         role: "marketing_employee",
         isActive: { $ne: false },
@@ -418,6 +578,7 @@ const submitMarketingWork = async (req, res) => {
     const target = await MarketingTarget.findOne({
       _id: targetId,
       marketingEmployeeId: req.user.userId,
+      isActive: { $ne: false },
     });
     if (!target) {
       return res.status(404).json({
@@ -561,6 +722,7 @@ const getMarketingDashboard = async (req, res) => {
         .lean(),
       MarketingTarget.find({
         marketingEmployeeId: req.user.userId,
+        isActive: { $ne: false },
       })
         .populate("trainerId", "name email")
         .sort({ periodStart: -1 })
@@ -602,14 +764,183 @@ const getMarketingDashboard = async (req, res) => {
   }
 };
 
+const getMarketingProfile = async (req, res) => {
+  try {
+    const profile = await User.findOne({
+      _id: req.user.userId,
+      role: "marketing_employee",
+      isActive: { $ne: false },
+    })
+      .select("name email role phone designation department profilePhoto")
+      .lean();
+
+    if (!profile) {
+      return res.status(404).json({
+        success: false,
+        message: "Active marketing employee profile not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: profile,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const updateMarketingProfile = async (req, res) => {
+  try {
+    const profile = await User.findOne({
+      _id: req.user.userId,
+      role: "marketing_employee",
+      isActive: { $ne: false },
+    });
+    if (!profile) {
+      return res.status(404).json({
+        success: false,
+        message: "Active marketing employee profile not found",
+      });
+    }
+
+    const body = req.body || {};
+    const fields = ["name", "phone", "designation", "department"];
+    const hasEditableBodyField = fields.some(
+      (field) => body[field] !== undefined,
+    );
+    if (!hasEditableBodyField && body.profilePhoto === undefined && !req.file) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Provide at least one editable field: name, phone, designation, department, or profilePhoto",
+      });
+    }
+
+    for (const field of fields) {
+      if (body[field] !== undefined) {
+        if (typeof body[field] !== "string") {
+          return res.status(400).json({
+            success: false,
+            message: `${field} must be a string`,
+          });
+        }
+        const value = body[field].trim();
+        if (field === "name" && !value) {
+          return res.status(400).json({
+            success: false,
+            message: "name cannot be empty",
+          });
+        }
+        profile[field] = value;
+      }
+    }
+
+    if (req.file) {
+      profile.profilePhoto = await uploadToCloudinary(
+        req.file.buffer,
+        "user_profiles",
+      );
+    } else if (body.profilePhoto !== undefined) {
+      if (typeof body.profilePhoto !== "string") {
+        return res.status(400).json({
+          success: false,
+          message: "profilePhoto must be a URL string",
+        });
+      }
+      const photoUrl = body.profilePhoto.trim();
+      if (photoUrl) {
+        try {
+          const parsedUrl = new URL(photoUrl);
+          if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+            throw new Error("Unsupported protocol");
+          }
+          profile.profilePhoto = parsedUrl.toString();
+        } catch {
+          return res.status(400).json({
+            success: false,
+            message: "profilePhoto must be a valid HTTP or HTTPS URL",
+          });
+        }
+      } else {
+        profile.profilePhoto = "";
+      }
+    }
+
+    await profile.save();
+    return res.status(200).json({
+      success: true,
+      message: "Marketing employee profile updated successfully",
+      data: {
+        id: profile._id,
+        name: profile.name,
+        email: profile.email,
+        role: profile.role,
+        phone: profile.phone,
+        designation: profile.designation,
+        department: profile.department,
+        profilePhoto: profile.profilePhoto,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const deleteMarketingProfile = async (req, res) => {
+  try {
+    const profile = await User.findOneAndUpdate(
+      {
+        _id: req.user.userId,
+        role: "marketing_employee",
+        isActive: { $ne: false },
+      },
+      { $set: { isActive: false } },
+      { new: true },
+    )
+      .select("_id name email role isActive")
+      .lean();
+
+    if (!profile) {
+      return res.status(404).json({
+        success: false,
+        message: "Active marketing employee profile not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message:
+        "Marketing employee account deactivated; targets and submission history were preserved",
+      data: profile,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   createMarketingTarget,
+  updateMarketingTarget,
+  deleteMarketingTarget,
   getTrainerMarketingEmployees,
   getTrainerMarketingTargets,
   getTrainerMarketingDashboard,
   getTrainerMarketingSubmissions,
   reviewMarketingSubmission,
   getMarketingDashboard,
+  getMarketingProfile,
+  updateMarketingProfile,
+  deleteMarketingProfile,
   getMarketingSubmissions: (req, res) => getMarketingSubmissions(req, res),
   submitMarketingWork,
 };

@@ -2,6 +2,9 @@ const express = require("express");
 const { loginMarketingEmployee } = require("../controllers/admin.controller");
 const {
   getMarketingDashboard,
+  getMarketingProfile,
+  updateMarketingProfile,
+  deleteMarketingProfile,
   getMarketingSubmissions,
   submitMarketingWork,
 } = require("../controllers/marketing.controller");
@@ -20,6 +23,13 @@ router.use(
 );
 
 router.get("/dashboard", getMarketingDashboard);
+router.get("/profile", getMarketingProfile);
+router.patch(
+  "/profile",
+  upload.single("profilePhoto"),
+  updateMarketingProfile,
+);
+router.delete("/profile", deleteMarketingProfile);
 router.get("/submissions", getMarketingSubmissions);
 router.post("/submissions", upload.single("attachment"), submitMarketingWork);
 

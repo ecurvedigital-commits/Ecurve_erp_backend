@@ -258,6 +258,50 @@ const getMarketingEmployees = async (req, res) => {
   }
 };
 
+const updateMarketingEmployeeStatus = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { isActive } = req.body || {};
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid marketing employee ID is required",
+      });
+    }
+    if (typeof isActive !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "isActive must be a boolean",
+      });
+    }
+
+    const marketingEmployee = await User.findOneAndUpdate(
+      { _id: userId, role: "marketing_employee" },
+      { $set: { isActive } },
+      { new: true, runValidators: true },
+    )
+      .select("_id name email role isActive")
+      .lean();
+    if (!marketingEmployee) {
+      return res.status(404).json({
+        success: false,
+        message: "Marketing employee not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Marketing employee ${isActive ? "activated" : "deactivated"} successfully`,
+      data: marketingEmployee,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getContentCreators = async (req, res) => {
   try {
     const filter = { role: "content_creator" };
@@ -1198,6 +1242,7 @@ module.exports = {
   createTrainer,
   createMarketingEmployee,
   getMarketingEmployees,
+  updateMarketingEmployeeStatus,
   createContentCreator,
   getContentCreators,
   getContentCreator,

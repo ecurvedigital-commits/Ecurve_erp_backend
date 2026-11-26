@@ -65,6 +65,32 @@ Example response (`200`):
 }
 ```
 
+### Activate/deactivate a marketing employee
+
+`PATCH /api/admin/marketing-employees/:userId/status` (admin token, JSON).
+Use this endpoint to restore an account after the employee has requested a
+soft-delete.
+
+```json
+{ "isActive": true }
+```
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Marketing employee activated successfully",
+  "data": {
+    "_id": "665000000000000000000001",
+    "name": "Asha Sharma",
+    "email": "asha@example.com",
+    "role": "marketing_employee",
+    "isActive": true
+  }
+}
+```
+
 ## Trainer APIs
 
 ### Marketing overview/counts
@@ -187,6 +213,61 @@ Example response (`200`):
       "productivityPercent": 32
     }
   ]
+}
+```
+
+### Update a target
+
+`PATCH /api/trainer/marketing/targets/:targetId` (trainer or admin token, JSON).
+Send any fields to change; the target must belong to the trainer, unless the
+caller is an admin.
+
+```json
+{
+  "emailTarget": 120,
+  "whatsappTarget": 80
+}
+```
+
+`periodType` and `periodStart` can also be updated; `periodEnd` is recalculated
+from them.
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Marketing target updated successfully",
+  "data": {
+    "_id": "665000000000000000000010",
+    "periodType": "weekly",
+    "periodStart": "2026-11-23",
+    "periodEnd": "2026-11-29",
+    "emailTarget": 120,
+    "whatsappTarget": 80,
+    "approvedEmails": 30,
+    "approvedWhatsappMessages": 15,
+    "productivityPercent": 23
+  }
+}
+```
+
+### Delete a target
+
+`DELETE /api/trainer/marketing/targets/:targetId` (trainer or admin token).
+This is a soft-delete: the target is hidden from active target lists and cannot
+receive new submissions, but existing submissions and reviews are preserved.
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Marketing target deactivated; submission history was preserved",
+  "data": {
+    "_id": "665000000000000000000010",
+    "isActive": false
+  }
 }
 ```
 
@@ -357,6 +438,38 @@ Example response (`200`):
   "recentSubmissions": []
 }
 ```
+
+### Get marketing profile
+
+`GET /api/marketing/profile` (marketing employee token).
+
+### Update marketing profile
+
+`PATCH /api/marketing/profile` (marketing employee token). Send JSON or
+`multipart/form-data` when uploading a new `profilePhoto`. Editable fields:
+`name`, `phone`, `designation`, `department`, and `profilePhoto`. Email, role,
+and active status cannot be changed through this endpoint.
+
+```json
+{
+  "name": "Asha Sharma",
+  "phone": "9876543210",
+  "designation": "Marketing Executive",
+  "department": "Marketing"
+}
+```
+
+The response is `{ "success": true, "message": "...", "data": { "id": "...",
+"name": "...", "email": "...", "role": "marketing_employee", ... } }`.
+
+### Delete marketing profile
+
+`DELETE /api/marketing/profile` (marketing employee token). This deactivates the
+account and blocks future logins while preserving its targets and submission
+history. An admin can reactivate it using
+`PATCH /api/admin/marketing-employees/:userId/status` with
+`{ "isActive": true }`.
+
 ### Submit daily work
 
 `POST /api/marketing/submissions` (multipart form data; marketing employee

@@ -57,9 +57,10 @@ const getTrainerDashboard = async (req, res) => {
           role: "marketing_employee",
           isActive: { $ne: false },
         }),
-        MarketingTarget.distinct("marketingEmployeeId", { trainerId }).then(
-          (employeeIds) => employeeIds.length,
-        ),
+        MarketingTarget.distinct("marketingEmployeeId", {
+          trainerId,
+          isActive: { $ne: false },
+        }).then((employeeIds) => employeeIds.length),
         MarketingSubmission.countDocuments({
           trainerId,
           reviewStatus: "pending",

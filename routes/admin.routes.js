@@ -10,6 +10,7 @@ const {
   createTrainer,
   createMarketingEmployee,
   getMarketingEmployees,
+  updateMarketingEmployeeStatus,
   createContentCreator,
   getContentCreators,
   getContentCreator,
@@ -84,6 +85,12 @@ router.post(
   createMarketingEmployee,
 );
 router.get("/marketing-employees", isAdmin, getMarketingEmployees);
+router.patch(
+  "/marketing-employees/:userId/status",
+  isAdmin,
+  upload.none(),
+  updateMarketingEmployeeStatus,
+);
 router.post(
   "/create-content-creator",
   isAdmin,
