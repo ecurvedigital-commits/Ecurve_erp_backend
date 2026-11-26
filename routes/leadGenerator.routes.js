@@ -3,6 +3,7 @@ const { loginLeadGenerator } = require("../controllers/admin.controller");
 const {
   getLeadGeneratorDashboard,
   getLeadGeneratorTasks,
+  getLeadGeneratorSalary,
   submitLeadGeneratorTask,
 } = require("../controllers/leadGenerator.controller");
 const { upload } = require("../config/cloudinary");
@@ -20,6 +21,7 @@ router.use(
 );
 
 router.get("/dashboard", getLeadGeneratorDashboard);
+router.get("/salary", getLeadGeneratorSalary);
 router.get("/leads", getLeadGeneratorTasks);
 router.post(
   "/leads",

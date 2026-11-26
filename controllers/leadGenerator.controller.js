@@ -180,6 +180,8 @@ const getLeadGeneratorDashboard = async (req, res) => {
       trainer: rate ? rate.trainerId : null,
       perLeadRate: rate ? rate.perLeadRate : null,
       salary: {
+        hasAdminSetSalary: Boolean(salaryRecord),
+        adminUpdatedSalary: salaryRecord ? monthlyBaseSalary : null,
         monthlyBaseSalary,
         monthlyIncentive,
         estimatedMonthlyTotal,
@@ -240,6 +242,31 @@ const getLeadGeneratorTasks = async (req, res) => {
       success: true,
       total: tasks.length,
       tasks,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getLeadGeneratorSalary = async (req, res) => {
+  try {
+    const salaryRecord = await Salary.findOne({
+      userId: req.user.userId,
+    }).lean();
+    const amount = salaryRecord ? Number(salaryRecord.amount) : null;
+
+    return res.status(200).json({
+      success: true,
+      salary: {
+        hasSalary: Boolean(salaryRecord),
+        amount,
+        formattedAmount:
+          amount === null ? null : `₹${amount.toLocaleString("en-IN")}`,
+        updatedAt: salaryRecord ? salaryRecord.updatedAt : null,
+      },
     });
   } catch (error) {
     return res.status(500).json({
@@ -600,6 +627,7 @@ const reviewLeadGeneratorTask = async (req, res) => {
 module.exports = {
   getLeadGeneratorDashboard,
   getLeadGeneratorTasks,
+  getLeadGeneratorSalary,
   submitLeadGeneratorTask,
   getTrainerLeadGenerators,
   setLeadGeneratorRate,

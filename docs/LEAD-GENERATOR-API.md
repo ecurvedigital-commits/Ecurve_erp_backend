@@ -167,6 +167,27 @@ assigned trainer and rate, monthly lead status counts, recent submissions,
 salary and productivity. `month` is optional and defaults to the current
 India-time month.
 
+The dashboard's `salary.adminUpdatedSalary` contains the exact amount most
+recently saved by Admin. The incentive and estimated total are shown separately.
+
+For salary-only refreshes, use `GET /api/lead-generator/salary` with the Lead
+Generator token:
+
+```json
+{
+  "success": true,
+  "salary": {
+    "hasSalary": true,
+    "amount": 30000,
+    "formattedAmount": "₹30,000",
+    "updatedAt": "2026-11-20T08:30:00.000Z"
+  }
+}
+```
+
+If Admin has not set salary yet, `hasSalary` is `false`, and `amount`,
+`formattedAmount`, and `updatedAt` are `null`.
+
 Example response shape:
 
 ```json
