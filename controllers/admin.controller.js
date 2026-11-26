@@ -93,6 +93,8 @@ const loginTrainer = (req, res) => loginStaffRole(req, res, "trainer");
 const loginEmployee = (req, res) => loginStaffRole(req, res, "employee");
 const loginMarketingEmployee = (req, res) =>
   loginStaffRole(req, res, "marketing_employee");
+const loginMeetingCoordinator = (req, res) =>
+  loginStaffRole(req, res, "meeting_coordinator");
 const loginEmployeePortal = (req, res) =>
   loginStaffRole(req, res, ["employee", "content_creator"]);
 const loginContentCreator = (req, res) =>
@@ -1279,6 +1281,7 @@ module.exports = {
   loginTrainer,
   loginEmployee,
   loginMarketingEmployee,
+  loginMeetingCoordinator,
   loginEmployeePortal,
   loginContentCreator,
   createAdmin,

@@ -33,6 +33,10 @@ const {
   reviewMarketingSubmission,
   deleteMarketingSubmission,
 } = require("../controllers/marketing.controller");
+const {
+  getTrainerMeetingCoordinatorTasks,
+  reviewMeetingCoordinatorTask,
+} = require("../controllers/meetingCoordinator.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 const { upload } = require("../config/cloudinary");
@@ -63,6 +67,17 @@ router.patch(
   assignTaskToEmployee,
 );
 router.patch("/tasks/:taskId/status", updateTaskStatus);
+
+router.get(
+  "/meeting-coordinator/tasks",
+  authorizeRoles("trainer"),
+  getTrainerMeetingCoordinatorTasks,
+);
+router.patch(
+  "/meeting-coordinator/tasks/:taskId/review",
+  authorizeRoles("trainer"),
+  reviewMeetingCoordinatorTask,
+);
 
 router.get("/marketing/dashboard", getTrainerMarketingDashboard);
 router.get("/marketing/employees", getTrainerMarketingEmployees);

@@ -1,0 +1,145 @@
+# Meeting coordinator APIs
+
+Protected endpoints require `Authorization: Bearer <JWT>`. Admin creates the
+account using `POST /api/admin/create-meeting-coordinator`; the created account
+has the `meeting_coordinator` role.
+
+## Login
+
+`POST /api/meeting-coordinator/login` (`application/json`):
+
+```json
+{
+  "email": "coordinator@example.com",
+  "password": "your-password"
+}
+```
+
+Success response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "MEETING_COORDINATOR login successful",
+  "token": "<jwt>",
+  "user": {
+    "id": "<coordinator-id>",
+    "name": "Meeting Coordinator",
+    "email": "coordinator@example.com",
+    "role": "meeting_coordinator",
+    "designation": "Meeting Coordinator",
+    "department": "Operations",
+    "isActive": true
+  }
+}
+```
+
+## Dashboard, monthly productivity, and salary
+
+`GET /api/meeting-coordinator/dashboard?month=2026-11`. The `month` query
+parameter is optional and defaults to the current India month. Productivity is
+`approvedTasks / totalTasks * 100` for tasks whose selected `taskDate` is in
+that month. The dashboard reads the current salary record, so salary changes
+made by an admin appear on the next dashboard request.
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "month": "2026-11",
+  "profile": {
+    "_id": "<coordinator-id>",
+    "name": "Meeting Coordinator",
+    "email": "coordinator@example.com",
+    "role": "meeting_coordinator"
+  },
+  "salary": {
+    "hasSalary": true,
+    "amount": 50000,
+    "formattedAmount": "₹ 50,000",
+    "inHand": 46000,
+    "formattedInHand": "₹ 46,000",
+    "epf": 2500,
+    "tax": 1500,
+    "totalDeductions": 4000,
+    "formattedDeductions": "₹ 4,000",
+    "updatedAt": "2026-11-26T08:30:00.000Z"
+  },
+  "productivity": {
+    "totalTasks": 4,
+    "approvedTasks": 2,
+    "pendingTasks": 1,
+    "rejectedTasks": 1,
+    "successRate": 50
+  },
+  "recentTasks": []
+}
+```
+
+An unset salary returns `hasSalary: false` and null salary values.
+
+## Upload a task/meeting report
+
+`POST /api/meeting-coordinator/tasks` (`multipart/form-data`). Required fields:
+`taskDate` (`YYYY-MM-DD`), `title`, `description`, and `screenshot` (image
+file).
+
+Example form fields:
+
+```text
+taskDate=2026-11-26
+title=Client project kickoff
+description=Held kickoff meeting and confirmed milestones.
+screenshot=<image file>
+```
+
+Success response (`201`):
+
+```json
+{
+  "success": true,
+  "message": "Meeting task submitted for trainer approval",
+  "data": {
+    "_id": "<task-id>",
+    "coordinatorId": "<coordinator-id>",
+    "taskDate": "2026-11-26",
+    "title": "Client project kickoff",
+    "description": "Held kickoff meeting and confirmed milestones.",
+    "screenshotUrl": "https://res.cloudinary.com/example/image/upload/meeting.png",
+    "status": "pending",
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewComment": ""
+  }
+}
+```
+
+## Task history
+
+`GET /api/meeting-coordinator/tasks?month=2026-11&status=approved`. Both query
+filters are optional; `status` accepts `pending`, `approved`, or `rejected`.
+Returns `{ "success": true, "total": 1, "tasks": [...] }`.
+
+## Trainer review queue
+
+`GET /api/trainer/meeting-coordinator/tasks?month=2026-11&status=pending`
+returns tasks from all meeting coordinators. Optional filters: `month`,
+`status`, and `coordinatorId`.
+
+## Trainer approves or rejects
+
+`PATCH /api/trainer/meeting-coordinator/tasks/:taskId/review`
+(`application/json`):
+
+```json
+{
+  "status": "approved",
+  "comment": "Meeting evidence reviewed"
+}
+```
+
+`status` must be `approved` or `rejected`; `comment` is optional.
+Success response (`200`) includes the updated task, `reviewedBy`, `reviewedAt`,
+and `reviewComment`. A task can be reviewed only once while its status is
+pending; repeated reviews return `409`.
