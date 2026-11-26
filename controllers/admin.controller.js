@@ -91,6 +91,8 @@ const loginAdmin = (req, res) => loginStaffRole(req, res, "admin");
 const loginHr = (req, res) => loginStaffRole(req, res, "hr");
 const loginTrainer = (req, res) => loginStaffRole(req, res, "trainer");
 const loginEmployee = (req, res) => loginStaffRole(req, res, "employee");
+const loginMarketingEmployee = (req, res) =>
+  loginStaffRole(req, res, "marketing_employee");
 const loginEmployeePortal = (req, res) =>
   loginStaffRole(req, res, ["employee", "content_creator"]);
 const loginContentCreator = (req, res) =>
@@ -217,8 +219,44 @@ const createAdmin = (req, res) => createStaffUser(req, res, "admin");
 const createEmployee = (req, res) => createStaffUser(req, res, "employee");
 const createHr = (req, res) => createStaffUser(req, res, "hr");
 const createTrainer = (req, res) => createStaffUser(req, res, "trainer");
+const createMarketingEmployee = (req, res) =>
+  createStaffUser(req, res, "marketing_employee");
 const createContentCreator = (req, res) =>
   createStaffUser(req, res, "content_creator");
+
+const getMarketingEmployees = async (req, res) => {
+  try {
+    const filter = { role: "marketing_employee" };
+    if (req.query.isActive !== undefined) {
+      if (!["true", "false"].includes(String(req.query.isActive).toLowerCase())) {
+        return res.status(400).json({
+          success: false,
+          message: "isActive must be true or false",
+        });
+      }
+      filter.isActive =
+        String(req.query.isActive).toLowerCase() === "true"
+          ? { $ne: false }
+          : false;
+    }
+
+    const marketingEmployees = await User.find(filter)
+      .select("_id name email role phone designation department profilePhoto isActive")
+      .sort({ name: 1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      total: marketingEmployees.length,
+      marketingEmployees,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
 
 const getContentCreators = async (req, res) => {
   try {
@@ -533,11 +571,18 @@ const getAdminDashboard = async (req, res) => {
   try {
     const admin = await User.findById(req.user.userId).select("-password");
 
-    const [totalHrs, totalTrainers, totalEmployees, totalProjects] =
+    const [
+      totalHrs,
+      totalTrainers,
+      totalEmployees,
+      totalMarketingEmployees,
+      totalProjects,
+    ] =
       await Promise.all([
         User.countDocuments({ role: "hr" }),
         User.countDocuments({ role: "trainer" }),
         User.countDocuments({ role: "employee" }),
+        User.countDocuments({ role: "marketing_employee" }),
         Project.countDocuments(),
       ]);
 
@@ -565,7 +610,8 @@ const getAdminDashboard = async (req, res) => {
     );
 
     const isDbConnected = mongoose.connection.readyState === 1;
-    const totalUsers = totalHrs + totalTrainers + totalEmployees;
+    const totalUsers =
+      totalHrs + totalTrainers + totalEmployees + totalMarketingEmployees;
 
     const systemActivity = {
       serverStatus: "Online",
@@ -582,6 +628,7 @@ const getAdminDashboard = async (req, res) => {
           totalHrs,
           totalTrainers,
           totalEmployees,
+          totalMarketingEmployees,
           totalProjects,
         },
         departmentOverview,
@@ -1142,12 +1189,15 @@ module.exports = {
   loginHr,
   loginTrainer,
   loginEmployee,
+  loginMarketingEmployee,
   loginEmployeePortal,
   loginContentCreator,
   createAdmin,
   createEmployee,
   createHr,
   createTrainer,
+  createMarketingEmployee,
+  getMarketingEmployees,
   createContentCreator,
   getContentCreators,
   getContentCreator,

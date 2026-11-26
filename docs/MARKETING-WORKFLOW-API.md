@@ -1,0 +1,368 @@
+# Marketing employee workflow API
+
+All protected routes require `Authorization: Bearer <token>`. IDs in payloads
+are MongoDB ObjectIds. Marketing target periods use India-facing `YYYY-MM-DD`
+dates: daily starts on the target date, weekly starts on Monday and covers seven
+days, and monthly starts on the first day and ends on the last day of that
+month.
+
+Productivity is the approved email and WhatsApp activity divided by the combined
+assigned email and WhatsApp target. Each channel's approved activity is capped
+at that channel's target before calculating the percentage. Pending and
+rejected submissions do not count toward productivity.
+
+## Admin APIs
+
+### Create a marketing employee
+
+`POST /api/admin/marketing-employees` (admin token; multipart form data).
+Required fields: `name`, `email`, `password`. Optional: `phone`, `designation`,
+`department`, and `profilePhoto` file.
+
+Example response (`201`):
+
+```json
+{
+  "success": true,
+  "message": "marketing_employee account created successfully",
+  "data": {
+    "id": "665000000000000000000001",
+    "name": "Asha Sharma",
+    "email": "asha@example.com",
+    "role": "marketing_employee",
+    "phone": "9876543210",
+    "designation": "Marketing Executive",
+    "department": "Marketing",
+    "profilePhoto": "",
+    "isActive": true
+  }
+}
+```
+
+### Marketing employee dropdown/list
+
+`GET /api/admin/marketing-employees?isActive=true` (admin token).
+`isActive` is optional and accepts `true` or `false`.
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "marketingEmployees": [
+    {
+      "_id": "665000000000000000000001",
+      "name": "Asha Sharma",
+      "email": "asha@example.com",
+      "role": "marketing_employee",
+      "designation": "Marketing Executive",
+      "department": "Marketing",
+      "profilePhoto": "",
+      "isActive": true
+    }
+  ]
+}
+```
+
+## Trainer APIs
+
+### Marketing overview/counts
+
+`GET /api/trainer/marketing/dashboard` (trainer or admin token).
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "stats": {
+    "totalMarketingEmployees": 4,
+    "assignedMarketingEmployees": 2,
+    "pendingSubmissions": 3
+  },
+  "targets": []
+}
+```
+
+The existing `GET /api/trainer/dashboard` also includes
+`stats.totalMarketingEmployees`, `stats.assignedMarketingEmployees`, and
+`stats.pendingMarketingSubmissions`.
+
+### Employee dropdown
+
+`GET /api/trainer/marketing/employees` (trainer or admin token).
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "marketingEmployees": [
+    {
+      "_id": "665000000000000000000001",
+      "name": "Asha Sharma",
+      "email": "asha@example.com",
+      "designation": "Marketing Executive",
+      "department": "Marketing",
+      "profilePhoto": ""
+    }
+  ]
+}
+```
+
+### Assign a target
+
+`POST /api/trainer/marketing/targets` (trainer or admin token, JSON).
+The selected marketing employee is linked to this trainer through the target.
+
+```json
+{
+  "marketingEmployeeId": "665000000000000000000001",
+  "periodType": "weekly",
+  "periodStart": "2026-11-23",
+  "emailTarget": 100,
+  "whatsappTarget": 60
+}
+```
+
+Example response (`201`):
+
+```json
+{
+  "success": true,
+  "message": "Marketing target assigned successfully",
+  "data": {
+    "_id": "665000000000000000000010",
+    "marketingEmployeeId": {
+      "_id": "665000000000000000000001",
+      "name": "Asha Sharma",
+      "email": "asha@example.com"
+    },
+    "trainerId": {
+      "_id": "665000000000000000000002",
+      "name": "Trainer",
+      "email": "trainer@example.com"
+    },
+    "periodType": "weekly",
+    "periodStart": "2026-11-23",
+    "periodEnd": "2026-11-29",
+    "emailTarget": 100,
+    "whatsappTarget": 60,
+    "approvedEmails": 0,
+    "approvedWhatsappMessages": 0,
+    "productivityPercent": 0
+  }
+}
+```
+
+### List targets
+
+`GET /api/trainer/marketing/targets?marketingEmployeeId=<id>` (trainer or admin
+token; filter is optional).
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "targets": [
+    {
+      "_id": "665000000000000000000010",
+      "marketingEmployeeId": {
+        "_id": "665000000000000000000001",
+        "name": "Asha Sharma",
+        "email": "asha@example.com"
+      },
+      "trainerId": "665000000000000000000002",
+      "periodType": "weekly",
+      "periodStart": "2026-11-23",
+      "periodEnd": "2026-11-29",
+      "emailTarget": 100,
+      "whatsappTarget": 60,
+      "approvedEmails": 30,
+      "approvedWhatsappMessages": 15,
+      "productivityPercent": 32
+    }
+  ]
+}
+```
+
+### Review submissions
+
+`GET /api/trainer/marketing/submissions?status=pending` returns submissions for
+the signed-in trainer's targets. Optional filters: `status` (`pending`,
+`approved`, `rejected`), `date` (`YYYY-MM-DD`), and `targetId`.
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "submissions": [
+    {
+      "_id": "665000000000000000000020",
+      "targetId": {
+        "_id": "665000000000000000000010",
+        "periodType": "weekly",
+        "emailTarget": 100,
+        "whatsappTarget": 60
+      },
+      "marketingEmployeeId": {
+        "_id": "665000000000000000000001",
+        "name": "Asha Sharma",
+        "email": "asha@example.com"
+      },
+      "workDate": "2026-11-24",
+      "emailsSent": 30,
+      "whatsappMessagesSent": 15,
+      "description": "Campaign follow-ups",
+      "attachmentUrl": "",
+      "reviewStatus": "pending",
+      "reviewComment": ""
+    }
+  ]
+}
+```
+
+`PATCH /api/trainer/marketing/submissions/:submissionId/review` (JSON):
+
+```json
+{
+  "status": "approved",
+  "comment": "Proof checked"
+}
+```
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Marketing work approved successfully",
+  "data": {
+    "_id": "665000000000000000000020",
+    "workDate": "2026-11-24",
+    "emailsSent": 30,
+    "whatsappMessagesSent": 15,
+    "reviewStatus": "approved",
+    "reviewComment": "Proof checked",
+    "reviewedBy": {
+      "_id": "665000000000000000000002",
+      "name": "Trainer"
+    }
+  }
+}
+```
+
+## Marketing employee APIs
+
+### Login
+
+`POST /api/marketing/login` (JSON):
+
+```json
+{ "email": "asha@example.com", "password": "your-password" }
+```
+
+Successful response (`200`) includes `success`, `message`, `token`, and `user`
+with `id`, `name`, `email`, `role`, and profile fields.
+
+Example response:
+
+```json
+{
+  "success": true,
+  "message": "MARKETING_EMPLOYEE login successful",
+  "token": "<jwt>",
+  "user": {
+    "id": "665000000000000000000001",
+    "name": "Asha Sharma",
+    "email": "asha@example.com",
+    "role": "marketing_employee",
+    "designation": "Marketing Executive",
+    "department": "Marketing",
+    "isActive": true
+  }
+}
+```
+
+### Dashboard
+
+`GET /api/marketing/dashboard?date=2026-11-24` (marketing employee token;
+`date` is optional and defaults to today's India date). Response includes
+`profile`, active `targets` with productivity metrics, and `recentSubmissions`.
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "date": "2026-11-24",
+  "profile": {
+    "_id": "665000000000000000000001",
+    "name": "Asha Sharma",
+    "email": "asha@example.com",
+    "role": "marketing_employee"
+  },
+  "targets": [
+    {
+      "_id": "665000000000000000000010",
+      "periodType": "weekly",
+      "periodStart": "2026-11-23",
+      "periodEnd": "2026-11-29",
+      "emailTarget": 100,
+      "whatsappTarget": 60,
+      "approvedEmails": 30,
+      "approvedWhatsappMessages": 15,
+      "productivityPercent": 32
+    }
+  ],
+  "recentSubmissions": []
+}
+```
+### Submit daily work
+
+`POST /api/marketing/submissions` (multipart form data; marketing employee
+token). Required fields: `targetId`, `workDate`, `emailsSent`,
+`whatsappMessagesSent`, and `description`. Optional file: `attachment`.
+Submit once per target per date; the date must fall within that target period.
+
+Example response (`201`):
+
+```json
+{
+  "success": true,
+  "message": "Daily marketing work submitted for trainer review",
+  "data": {
+    "_id": "665000000000000000000020",
+    "targetId": "665000000000000000000010",
+    "marketingEmployeeId": "665000000000000000000001",
+    "trainerId": "665000000000000000000002",
+    "workDate": "2026-11-24",
+    "emailsSent": 30,
+    "whatsappMessagesSent": 15,
+    "description": "Sent campaign follow-ups and shared product information.",
+    "attachmentUrl": "",
+    "reviewStatus": "pending",
+    "reviewedAt": null,
+    "reviewedBy": null,
+    "reviewComment": ""
+  }
+}
+```
+
+### Submission history
+
+`GET /api/marketing/submissions?date=2026-11-24` returns the signed-in
+employee's submissions. `date`, `targetId`, and `status` are optional filters.
+Its response uses the same `{ "success": true, "total": 1, "submissions": [...] }`
+shape shown in the trainer submissions example.
+
+Validation errors return `{ "success": false, "message": "..." }`; common status
+codes are `400` for invalid input, `401`/`403` for authentication or role
+problems, `404` for missing records, and `409` for duplicate targets or daily
+submissions.

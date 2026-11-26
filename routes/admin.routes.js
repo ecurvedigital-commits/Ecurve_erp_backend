@@ -8,6 +8,8 @@ const {
   createEmployee,
   createHr,
   createTrainer,
+  createMarketingEmployee,
+  getMarketingEmployees,
   createContentCreator,
   getContentCreators,
   getContentCreator,
@@ -41,7 +43,6 @@ router.post("/register", upload.single("profilePhoto"), createAdmin);
 router.post("/hr/login", upload.none(), loginHr);
 router.post("/trainer/login", upload.none(), loginTrainer);
 router.post("/employee/login", upload.none(), loginEmployee);
-
 router.use(authMiddleware);
 
 router.get(
@@ -76,6 +77,13 @@ router.post(
   upload.single("profilePhoto"),
   createTrainer,
 );
+router.post(
+  "/marketing-employees",
+  isAdmin,
+  upload.single("profilePhoto"),
+  createMarketingEmployee,
+);
+router.get("/marketing-employees", isAdmin, getMarketingEmployees);
 router.post(
   "/create-content-creator",
   isAdmin,

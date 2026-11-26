@@ -21,6 +21,14 @@ const {
   getTrainerCreatorVideos,
   reviewCreatorVideo,
 } = require("../controllers/contentCreator.controller");
+const {
+  createMarketingTarget,
+  getTrainerMarketingEmployees,
+  getTrainerMarketingTargets,
+  getTrainerMarketingDashboard,
+  getTrainerMarketingSubmissions,
+  reviewMarketingSubmission,
+} = require("../controllers/marketing.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 const { upload } = require("../config/cloudinary");
@@ -51,6 +59,16 @@ router.patch(
   assignTaskToEmployee,
 );
 router.patch("/tasks/:taskId/status", updateTaskStatus);
+
+router.get("/marketing/dashboard", getTrainerMarketingDashboard);
+router.get("/marketing/employees", getTrainerMarketingEmployees);
+router.get("/marketing/targets", getTrainerMarketingTargets);
+router.post("/marketing/targets", createMarketingTarget);
+router.get("/marketing/submissions", getTrainerMarketingSubmissions);
+router.patch(
+  "/marketing/submissions/:submissionId/review",
+  reviewMarketingSubmission,
+);
 
 router.get(
   "/content-creators",

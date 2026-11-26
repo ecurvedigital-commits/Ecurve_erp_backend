@@ -20,7 +20,14 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["admin", "hr", "trainer", "employee", "content_creator"],
+      enum: [
+        "admin",
+        "hr",
+        "trainer",
+        "employee",
+        "content_creator",
+        "marketing_employee",
+      ],
       required: true,
     },
     phone: {

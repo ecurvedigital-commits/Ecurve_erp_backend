@@ -3,6 +3,8 @@ const User = require("../models/user.model");
 const Project = require("../models/project.model");
 const Task = require("../models/task.model");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
+const MarketingTarget = require("../models/marketingTarget.model");
+const MarketingSubmission = require("../models/marketingSubmission.model");
 
 const getTrainerDashboard = async (req, res) => {
   try {
@@ -18,6 +20,9 @@ const getTrainerDashboard = async (req, res) => {
       creatorVideosCount,
       pendingCreatorVideosCount,
       recentCreatorVideos,
+      marketingEmployeesCount,
+      assignedMarketingEmployeesCount,
+      pendingMarketingSubmissionsCount,
     ] = await Promise.all([
         Project.countDocuments({ trainerId }),
         Task.countDocuments({ trainerId }),
@@ -48,6 +53,17 @@ const getTrainerDashboard = async (req, res) => {
           )
           .sort({ submittedAt: -1 })
           .limit(5),
+        User.countDocuments({
+          role: "marketing_employee",
+          isActive: { $ne: false },
+        }),
+        MarketingTarget.distinct("marketingEmployeeId", { trainerId }).then(
+          (employeeIds) => employeeIds.length,
+        ),
+        MarketingSubmission.countDocuments({
+          trainerId,
+          reviewStatus: "pending",
+        }),
       ]);
 
     res.status(200).json({
@@ -59,6 +75,9 @@ const getTrainerDashboard = async (req, res) => {
         totalAssignedTasks: tasksCount,
         totalCreatorVideoSubmissions: creatorVideosCount,
         pendingCreatorVideoReviews: pendingCreatorVideosCount,
+        totalMarketingEmployees: marketingEmployeesCount,
+        assignedMarketingEmployees: assignedMarketingEmployeesCount,
+        pendingMarketingSubmissions: pendingMarketingSubmissionsCount,
       },
       recentProjects,
       recentTasks,
