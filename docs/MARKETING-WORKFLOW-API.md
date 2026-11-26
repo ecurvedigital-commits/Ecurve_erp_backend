@@ -470,6 +470,31 @@ Example response (`200`):
 }
 ```
 
+### Trainer deletes an uploaded marketing task
+
+`DELETE /api/trainer/marketing/submissions/:submissionId` (trainer token).
+There is no request body. A trainer can delete only submissions assigned to
+that trainer. This permanently deletes the selected submission; if it was
+approved, its activity is no longer included in productivity totals.
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Marketing task deleted successfully",
+  "data": {
+    "_id": "665000000000000000000020",
+    "targetId": "665000000000000000000010",
+    "marketingEmployeeId": "665000000000000000000001",
+    "workDate": "2026-11-24",
+    "channel": "email",
+    "activityCount": 30,
+    "reviewStatus": "pending"
+  }
+}
+```
+
 ## Marketing employee APIs
 
 ### Login

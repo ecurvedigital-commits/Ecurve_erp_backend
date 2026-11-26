@@ -727,6 +727,43 @@ const reviewMarketingSubmission = async (req, res) => {
   }
 };
 
+const deleteMarketingSubmission = async (req, res) => {
+  try {
+    const { submissionId } = req.params;
+    if (!mongoose.isValidObjectId(submissionId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid submissionId is required",
+      });
+    }
+
+    const submission = await MarketingSubmission.findOneAndDelete({
+      _id: submissionId,
+      trainerId: req.user.userId,
+    })
+      .select("_id targetId marketingEmployeeId workDate channel activityCount reviewStatus")
+      .lean();
+
+    if (!submission) {
+      return res.status(404).json({
+        success: false,
+        message: "Submission not found on your assigned marketing targets",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Marketing task deleted successfully",
+      data: submission,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getMarketingDashboard = async (req, res) => {
   try {
     const date = req.query.date === undefined ? getIndiaDate() : req.query.date;
@@ -1404,6 +1441,7 @@ module.exports = {
   getTrainerMarketingDashboard,
   getTrainerMarketingSubmissions,
   reviewMarketingSubmission,
+  deleteMarketingSubmission,
   getMarketingDashboard,
   getMarketingProfile,
   updateMarketingProfile,

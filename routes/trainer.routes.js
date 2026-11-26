@@ -30,6 +30,7 @@ const {
   getTrainerMarketingDashboard,
   getTrainerMarketingSubmissions,
   reviewMarketingSubmission,
+  deleteMarketingSubmission,
 } = require("../controllers/marketing.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
@@ -72,6 +73,11 @@ router.get("/marketing/submissions", getTrainerMarketingSubmissions);
 router.patch(
   "/marketing/submissions/:submissionId/review",
   reviewMarketingSubmission,
+);
+router.delete(
+  "/marketing/submissions/:submissionId",
+  authorizeRoles("trainer"),
+  deleteMarketingSubmission,
 );
 
 router.get(
