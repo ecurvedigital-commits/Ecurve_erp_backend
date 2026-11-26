@@ -415,6 +415,120 @@ const getTrainerMarketingEmployees = async (req, res) => {
   }
 };
 
+const getMarketingEmployeesWithTargets = async (req, res) => {
+  try {
+    const { marketingEmployeeId, periodType, includeInactive } = req.query;
+
+    if (
+      marketingEmployeeId !== undefined &&
+      !mongoose.isValidObjectId(marketingEmployeeId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "marketingEmployeeId must be a valid ID",
+      });
+    }
+    if (
+      periodType !== undefined &&
+      !["daily", "weekly", "monthly"].includes(periodType)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "periodType must be daily, weekly, or monthly",
+      });
+    }
+    if (
+      includeInactive !== undefined &&
+      !["true", "false"].includes(String(includeInactive).toLowerCase())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "includeInactive must be true or false",
+      });
+    }
+
+    const employeeFilter = { role: "marketing_employee", isActive: { $ne: false } };
+    if (marketingEmployeeId !== undefined) {
+      employeeFilter._id = marketingEmployeeId;
+    }
+
+    const employees = await User.find(employeeFilter)
+      .select("_id name email role phone designation department profilePhoto isActive")
+      .sort({ name: 1 })
+      .lean();
+    const employeeIds = employees.map((employee) => employee._id);
+    const targetFilter = {
+      marketingEmployeeId: { $in: employeeIds },
+    };
+    if (req.user.role !== "admin") {
+      targetFilter.$or = [
+        { trainerId: req.user.userId },
+        { assignmentScope: "all_trainers" },
+      ];
+    }
+    if (periodType !== undefined) {
+      targetFilter.periodType = periodType;
+    }
+    if (String(includeInactive).toLowerCase() !== "true") {
+      targetFilter.isActive = { $ne: false };
+    }
+
+    const targets = await MarketingTarget.find(targetFilter)
+      .populate("trainerId", "name email")
+      .populate("assignedBy", "name email role")
+      .sort({ periodStart: -1, createdAt: -1 })
+      .lean();
+    const targetsWithMetrics = await getTargetMetrics(targets);
+    const targetsByEmployee = new Map();
+    for (const target of targetsWithMetrics) {
+      const employeeKey = target.marketingEmployeeId.toString();
+      const employeeTargets = targetsByEmployee.get(employeeKey) || {
+        daily: [],
+        weekly: [],
+        monthly: [],
+      };
+      employeeTargets[target.periodType].push(target);
+      targetsByEmployee.set(employeeKey, employeeTargets);
+    }
+
+    const data = employees.map((employee) => {
+      const assignedTargets = targetsByEmployee.get(employee._id.toString()) || {
+        daily: [],
+        weekly: [],
+        monthly: [],
+      };
+      return {
+        ...employee,
+        assignedTargets: {
+          total:
+            assignedTargets.daily.length +
+            assignedTargets.weekly.length +
+            assignedTargets.monthly.length,
+          daily: assignedTargets.daily,
+          weekly: assignedTargets.weekly,
+          monthly: assignedTargets.monthly,
+        },
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      total: data.length,
+      filters: {
+        marketingEmployeeId: marketingEmployeeId || null,
+        periodType: periodType || null,
+        includeInactive: String(includeInactive).toLowerCase() === "true",
+      },
+      employees: data,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getTrainerMarketingTargets = async (req, res) => {
   try {
     const filter = { isActive: { $ne: false } };
@@ -1482,6 +1596,7 @@ module.exports = {
   updateMarketingTarget,
   deleteMarketingTarget,
   getTrainerMarketingEmployees,
+  getMarketingEmployeesWithTargets,
   getTrainerMarketingTargets,
   getTrainerMarketingDashboard,
   getTrainerMarketingSubmissions,

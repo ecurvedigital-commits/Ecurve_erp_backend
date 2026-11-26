@@ -26,6 +26,7 @@ const {
   updateMarketingTarget,
   deleteMarketingTarget,
   getTrainerMarketingEmployees,
+  getMarketingEmployeesWithTargets,
   getTrainerMarketingTargets,
   getTrainerMarketingDashboard,
   getTrainerMarketingSubmissions,
@@ -65,6 +66,10 @@ router.patch("/tasks/:taskId/status", updateTaskStatus);
 
 router.get("/marketing/dashboard", getTrainerMarketingDashboard);
 router.get("/marketing/employees", getTrainerMarketingEmployees);
+router.get(
+  "/marketing/employees/targets",
+  getMarketingEmployeesWithTargets,
+);
 router.get("/marketing/targets", getTrainerMarketingTargets);
 router.post("/marketing/targets", createMarketingTarget);
 router.patch("/marketing/targets/:targetId", updateMarketingTarget);

@@ -42,6 +42,7 @@ const {
   getAdminMarketingTargets,
   getAdminMarketingSubmissions,
   createMarketingTarget,
+  getMarketingEmployeesWithTargets,
 } = require("../controllers/marketing.controller");
 
 const router = express.Router();
@@ -95,6 +96,11 @@ router.get("/marketing-employees", isAdmin, getMarketingEmployees);
 router.get("/marketing/dashboard", isAdmin, getAdminMarketingOverview);
 router.get("/marketing/targets", isAdmin, getAdminMarketingTargets);
 router.get("/marketing/submissions", isAdmin, getAdminMarketingSubmissions);
+router.get(
+  "/marketing/employees/targets",
+  isAdmin,
+  getMarketingEmployeesWithTargets,
+);
 router.post("/marketing/targets", isAdmin, createMarketingTarget);
 router.patch(
   "/marketing-employees/:userId/status",

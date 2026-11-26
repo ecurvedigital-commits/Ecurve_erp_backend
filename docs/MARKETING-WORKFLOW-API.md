@@ -65,6 +65,55 @@ Example response (`200`):
 }
 ```
 
+### Marketing employee dropdown with assigned targets
+
+`GET /api/admin/marketing/employees/targets` (admin token). Returns active
+Sales & Marketing employees and each employee's daily, weekly, and monthly
+target assignments. Optional filters: `marketingEmployeeId`,
+`periodType=daily|weekly|monthly`, and `includeInactive=true` to include
+soft-deleted target records.
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "filters": {
+    "marketingEmployeeId": null,
+    "periodType": null,
+    "includeInactive": false
+  },
+  "employees": [
+    {
+      "_id": "665000000000000000000001",
+      "name": "Asha Sharma",
+      "email": "asha@example.com",
+      "role": "marketing_employee",
+      "department": "Sales and Marketing",
+      "isActive": true,
+      "assignedTargets": {
+        "total": 3,
+        "daily": [
+          {
+            "_id": "665000000000000000000011",
+            "periodType": "daily",
+            "periodStart": "2026-11-26",
+            "periodEnd": "2026-11-26",
+            "emailTarget": 50,
+            "whatsappTarget": 20,
+            "assignmentScope": "all_trainers",
+            "productivityPercent": 0
+          }
+        ],
+        "weekly": [],
+        "monthly": []
+      }
+    }
+  ]
+}
+```
+
 ### Activate/deactivate a marketing employee
 
 `PATCH /api/admin/marketing-employees/:userId/status` (admin token, JSON).
@@ -324,6 +373,14 @@ Example response (`200`):
 }
 ```
 
+### Employee dropdown with assigned targets
+
+`GET /api/trainer/marketing/employees/targets` (trainer token). Returns the
+employee dropdown plus each employee's daily, weekly, and monthly target
+details. The trainer sees targets assigned by them and admin targets shared
+with all trainers. Optional query filters are `marketingEmployeeId`,
+`periodType=daily|weekly|monthly`, and `includeInactive=true`.
+
 ### Assign a target
 
 `POST /api/trainer/marketing/targets` (trainer or admin token, JSON).
@@ -371,6 +428,10 @@ Example response (`201`):
   }
 }
 ```
+
+Admin can also assign a target through `POST /api/admin/marketing/targets`
+(admin token, same JSON payload). Admin-created targets are shared with all
+trainers; trainer-created targets are visible to the assigning trainer.
 
 ### List targets
 
