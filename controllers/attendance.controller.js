@@ -2,6 +2,21 @@ const Attendance = require("../models/attendance.model");
 const Leave = require("../models/leave.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
 const getISTDetails = (date = new Date()) => {
   const timeZone = "Asia/Kolkata";
   const time = date.toLocaleTimeString("en-US", {
@@ -174,6 +189,176 @@ const getTodayAttendance = async (req, res) => {
   }
 };
 
+const getMyAttendanceRecords = async (req, res) => {
+  try {
+    const view = req.query.view || "monthly";
+    if (!["daily", "monthly"].includes(view)) {
+      return res.status(400).json({
+        success: false,
+        message: "view must be daily or monthly",
+      });
+    }
+
+    const current = getISTDetails();
+    const requestedMonth = req.query.month || current.month;
+    const monthIndex = MONTH_NAMES.findIndex(
+      (monthName) => monthName.toLowerCase() === String(requestedMonth).toLowerCase(),
+    );
+    const selectedYear =
+      req.query.year === undefined ? current.year : Number(req.query.year);
+    if (
+      monthIndex < 0 ||
+      !Number.isInteger(selectedYear) ||
+      selectedYear < 1900 ||
+      selectedYear > 9999
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "month must be a month name and year must be valid",
+      });
+    }
+
+    const month = MONTH_NAMES[monthIndex];
+    const daysInMonth = new Date(selectedYear, monthIndex + 1, 0).getDate();
+    const selectedDate =
+      req.query.date === undefined ? current.date : Number(req.query.date);
+    if (
+      view === "daily" &&
+      (!Number.isInteger(selectedDate) ||
+        selectedDate < 1 ||
+        selectedDate > daysInMonth)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "date must be a valid day number for the selected month",
+      });
+    }
+
+    const userId = req.user.userId;
+    const filter = { userId, month, year: selectedYear };
+    if (view === "daily") {
+      filter.date = selectedDate;
+    }
+
+    const periodStart =
+      view === "monthly"
+        ? new Date(Date.UTC(selectedYear, monthIndex, 1))
+        : new Date(Date.UTC(selectedYear, monthIndex, selectedDate));
+    const periodEnd =
+      view === "monthly"
+        ? new Date(Date.UTC(selectedYear, monthIndex, daysInMonth))
+        : periodStart;
+
+    const [attendanceRecords, approvedLeaves] = await Promise.all([
+      Attendance.find(filter).sort({ date: 1 }).lean(),
+      Leave.find({
+        employeeId: userId,
+        status: "approved",
+        startDate: { $lte: periodEnd },
+        endDate: { $gte: periodStart },
+      })
+        .populate("reviewedBy", "name email role")
+        .lean(),
+    ]);
+
+    const attendanceDays = new Set(
+      attendanceRecords.map((record) => record.date),
+    );
+    const records = attendanceRecords.map((record) => ({
+      ...record,
+      recordType: "attendance",
+    }));
+
+    for (const leave of approvedLeaves) {
+      const leaveStart = new Date(leave.startDate);
+      const leaveEnd = new Date(leave.endDate);
+      const firstDay = new Date(
+        Math.max(
+          Date.UTC(
+            leaveStart.getUTCFullYear(),
+            leaveStart.getUTCMonth(),
+            leaveStart.getUTCDate(),
+          ),
+          periodStart.getTime(),
+        ),
+      );
+      const lastDay = new Date(
+        Math.min(
+          Date.UTC(
+            leaveEnd.getUTCFullYear(),
+            leaveEnd.getUTCMonth(),
+            leaveEnd.getUTCDate(),
+          ),
+          periodEnd.getTime(),
+        ),
+      );
+
+      for (
+        let timestamp = firstDay.getTime();
+        timestamp <= lastDay.getTime();
+        timestamp += 24 * 60 * 60 * 1000
+      ) {
+        const dayDetails = getISTDetails(new Date(timestamp + 12 * 60 * 60 * 1000));
+        if (attendanceDays.has(dayDetails.date)) {
+          continue;
+        }
+
+        attendanceDays.add(dayDetails.date);
+        records.push({
+          _id: `leave-${leave._id}-${selectedYear}-${monthIndex + 1}-${dayDetails.date}`,
+          userId,
+          status: "approved",
+          recordType: "leave",
+          leaveId: leave._id,
+          leaveType: leave.leaveType,
+          reason: leave.reason,
+          startDate: leave.startDate,
+          endDate: leave.endDate,
+          reviewedBy: leave.reviewedBy,
+          reviewRemarks: leave.reviewRemarks,
+          day: dayDetails.day,
+          date: dayDetails.date,
+          month,
+          year: selectedYear,
+          fullDateString: dayDetails.fullDateString,
+        });
+      }
+    }
+
+    records.sort((first, second) => first.date - second.date);
+    const punchInDays = attendanceRecords.filter(
+      (record) => record.punchInTime || record.time,
+    ).length;
+    const punchOutDays = attendanceRecords.filter(
+      (record) => record.punchOutTime || record.punchOutFormattedTime,
+    ).length;
+    const approvedLeaveDays = records.filter(
+      (record) => record.recordType === "leave",
+    ).length;
+
+    return res.status(200).json({
+      success: true,
+      userId,
+      view,
+      month,
+      year: selectedYear,
+      ...(view === "daily" ? { date: selectedDate } : {}),
+      count: records.length,
+      summary: {
+        punchInDays,
+        punchOutDays,
+        approvedLeaveDays,
+      },
+      data: records,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getAttendanceRecords = async (req, res) => {
   try {
     if (!["admin", "hr", "trainer"].includes(req.user.role)) {
@@ -185,20 +370,7 @@ const getAttendanceRecords = async (req, res) => {
     const now = new Date();
     const current = getISTDetails(now);
     const selectedMonth = month || current.month;
-    const monthNumber = [
-      "January",
-      "February",
-      "March",
-      "April",
-      "May",
-      "June",
-      "July",
-      "August",
-      "September",
-      "October",
-      "November",
-      "December",
-    ].indexOf(selectedMonth) + 1;
+    const monthNumber = MONTH_NAMES.indexOf(selectedMonth) + 1;
     const selectedYear = year ? Number(year) : current.year;
     const selectedDate = date ? Number(date) : current.date;
     const selectedDateValue = new Date(
@@ -335,5 +507,6 @@ module.exports = {
   punchIn,
   punchOut,
   getTodayAttendance,
+  getMyAttendanceRecords,
   getAttendanceRecords,
 };

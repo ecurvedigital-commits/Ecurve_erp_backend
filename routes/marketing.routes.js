@@ -1,6 +1,10 @@
 const express = require("express");
 const { loginMarketingEmployee } = require("../controllers/admin.controller");
 const {
+  getTodayAttendance,
+  getMyAttendanceRecords,
+} = require("../controllers/attendance.controller");
+const {
   getMarketingDashboard,
   getMarketingProfile,
   updateMarketingProfile,
@@ -30,6 +34,8 @@ router.patch(
   updateMarketingProfile,
 );
 router.delete("/profile", deleteMarketingProfile);
+router.get("/attendance/today", getTodayAttendance);
+router.get("/attendance", getMyAttendanceRecords);
 router.get("/submissions", getMarketingSubmissions);
 router.post("/submissions", upload.single("attachment"), submitMarketingWork);
 

@@ -84,6 +84,27 @@ const readNonNegativeInteger = (value) => {
   return Number.isInteger(number) && number >= 0 ? number : null;
 };
 
+const getPagination = (query) => {
+  const page = query.page === undefined ? 1 : Number(query.page);
+  const limit = query.limit === undefined ? 25 : Number(query.limit);
+  if (
+    !Number.isInteger(page) ||
+    page < 1 ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  ) {
+    return null;
+  }
+
+  return { page, limit, skip: (page - 1) * limit };
+};
+
+const isValidDateRange = (fromDate, toDate) =>
+  (fromDate === undefined || isValidDateOnly(fromDate)) &&
+  (toDate === undefined || isValidDateOnly(toDate)) &&
+  (fromDate === undefined || toDate === undefined || fromDate <= toDate);
+
 const getTargetMetrics = async (targets) => {
   if (targets.length === 0) {
     return [];
@@ -928,6 +949,452 @@ const deleteMarketingProfile = async (req, res) => {
   }
 };
 
+const getAdminMarketingOverview = async (req, res) => {
+  try {
+    const {
+      marketingEmployeeId,
+      department,
+      periodType,
+      fromDate,
+      toDate,
+      isActive,
+    } = req.query;
+
+    if (!isValidDateRange(fromDate, toDate)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "fromDate and toDate must be valid YYYY-MM-DD dates, and fromDate cannot be after toDate",
+      });
+    }
+    if (
+      periodType !== undefined &&
+      !["daily", "weekly", "monthly"].includes(periodType)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "periodType must be daily, weekly, or monthly",
+      });
+    }
+    if (
+      marketingEmployeeId !== undefined &&
+      !mongoose.isValidObjectId(marketingEmployeeId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "marketingEmployeeId must be a valid ID",
+      });
+    }
+    if (
+      isActive !== undefined &&
+      !["true", "false"].includes(String(isActive).toLowerCase())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "isActive must be true or false",
+      });
+    }
+
+    const employeeFilter = { role: "marketing_employee" };
+    if (marketingEmployeeId !== undefined) {
+      employeeFilter._id = marketingEmployeeId;
+    }
+    if (department !== undefined) {
+      if (typeof department !== "string" || !department.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "department must be a non-empty string",
+        });
+      }
+      employeeFilter.department = department.trim();
+    }
+    if (isActive !== undefined) {
+      employeeFilter.isActive =
+        String(isActive).toLowerCase() === "true"
+          ? { $ne: false }
+          : false;
+    }
+
+    const employees = await User.find(employeeFilter)
+      .select("_id name email role phone designation department profilePhoto isActive")
+      .sort({ name: 1 })
+      .lean();
+    const employeeIds = employees.map((employee) => employee._id);
+
+    const targetMatch = { marketingEmployeeId: { $in: employeeIds } };
+    if (periodType !== undefined) {
+      targetMatch.periodType = periodType;
+    }
+    if (fromDate !== undefined) {
+      targetMatch.periodEnd = { $gte: fromDate };
+    }
+    if (toDate !== undefined) {
+      targetMatch.periodStart = {
+        ...(targetMatch.periodStart || {}),
+        $lte: toDate,
+      };
+    }
+
+    const submissionMatch = { marketingEmployeeId: { $in: employeeIds } };
+    if (fromDate !== undefined || toDate !== undefined) {
+      submissionMatch.workDate = {};
+      if (fromDate !== undefined) {
+        submissionMatch.workDate.$gte = fromDate;
+      }
+      if (toDate !== undefined) {
+        submissionMatch.workDate.$lte = toDate;
+      }
+    }
+
+    const submissionPipeline = [{ $match: submissionMatch }];
+    if (periodType !== undefined) {
+      submissionPipeline.push(
+        {
+          $lookup: {
+            from: MarketingTarget.collection.name,
+            localField: "targetId",
+            foreignField: "_id",
+            as: "target",
+          },
+        },
+        { $unwind: "$target" },
+        { $match: { "target.periodType": periodType } },
+      );
+    }
+    submissionPipeline.push({
+      $group: {
+        _id: "$marketingEmployeeId",
+        total: { $sum: 1 },
+        pending: {
+          $sum: {
+            $cond: [{ $eq: ["$reviewStatus", "pending"] }, 1, 0],
+          },
+        },
+        approved: {
+          $sum: {
+            $cond: [{ $eq: ["$reviewStatus", "approved"] }, 1, 0],
+          },
+        },
+        rejected: {
+          $sum: {
+            $cond: [{ $eq: ["$reviewStatus", "rejected"] }, 1, 0],
+          },
+        },
+      },
+    });
+
+    const [targetGroups, submissionGroups] =
+      employeeIds.length === 0
+        ? [[], []]
+        : await Promise.all([
+            MarketingTarget.aggregate([
+              { $match: targetMatch },
+              {
+                $group: {
+                  _id: "$marketingEmployeeId",
+                  total: { $sum: 1 },
+                  active: {
+                    $sum: {
+                      $cond: [{ $eq: ["$isActive", false] }, 0, 1],
+                    },
+                  },
+                  daily: {
+                    $sum: {
+                      $cond: [{ $eq: ["$periodType", "daily"] }, 1, 0],
+                    },
+                  },
+                  weekly: {
+                    $sum: {
+                      $cond: [{ $eq: ["$periodType", "weekly"] }, 1, 0],
+                    },
+                  },
+                  monthly: {
+                    $sum: {
+                      $cond: [{ $eq: ["$periodType", "monthly"] }, 1, 0],
+                    },
+                  },
+                },
+              },
+            ]),
+            MarketingSubmission.aggregate(submissionPipeline),
+          ]);
+
+    const targetsByEmployee = new Map(
+      targetGroups.map((group) => [group._id.toString(), group]),
+    );
+    const submissionsByEmployee = new Map(
+      submissionGroups.map((group) => [group._id.toString(), group]),
+    );
+    const data = employees.map((employee) => {
+      const employeeKey = employee._id.toString();
+      const targets = targetsByEmployee.get(employeeKey);
+      const submissions = submissionsByEmployee.get(employeeKey);
+
+      return {
+        ...employee,
+        assignedTargets: {
+          total: targets ? targets.total : 0,
+          active: targets ? targets.active : 0,
+          daily: targets ? targets.daily : 0,
+          weekly: targets ? targets.weekly : 0,
+          monthly: targets ? targets.monthly : 0,
+        },
+        uploadedTasks: {
+          total: submissions ? submissions.total : 0,
+          pending: submissions ? submissions.pending : 0,
+          approved: submissions ? submissions.approved : 0,
+          rejected: submissions ? submissions.rejected : 0,
+        },
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      filters: {
+        marketingEmployeeId: marketingEmployeeId || null,
+        department: department || null,
+        periodType: periodType || null,
+        fromDate: fromDate || null,
+        toDate: toDate || null,
+        isActive:
+          isActive === undefined ? null : String(isActive).toLowerCase() === "true",
+      },
+      total: data.length,
+      employees: data,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getAdminMarketingTargets = async (req, res) => {
+  try {
+    const {
+      marketingEmployeeId,
+      periodType,
+      fromDate,
+      toDate,
+      includeInactive,
+    } = req.query;
+    const pagination = getPagination(req.query);
+
+    if (!pagination) {
+      return res.status(400).json({
+        success: false,
+        message: "page must be >= 1 and limit must be between 1 and 100",
+      });
+    }
+    if (!isValidDateRange(fromDate, toDate)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "fromDate and toDate must be valid YYYY-MM-DD dates, and fromDate cannot be after toDate",
+      });
+    }
+    if (
+      marketingEmployeeId !== undefined &&
+      !mongoose.isValidObjectId(marketingEmployeeId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "marketingEmployeeId must be a valid ID",
+      });
+    }
+    if (
+      periodType !== undefined &&
+      !["daily", "weekly", "monthly"].includes(periodType)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "periodType must be daily, weekly, or monthly",
+      });
+    }
+    if (
+      includeInactive !== undefined &&
+      !["true", "false"].includes(String(includeInactive).toLowerCase())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "includeInactive must be true or false",
+      });
+    }
+
+    const filter = {};
+    if (marketingEmployeeId !== undefined) {
+      filter.marketingEmployeeId = marketingEmployeeId;
+    }
+    if (periodType !== undefined) {
+      filter.periodType = periodType;
+    }
+    if (fromDate !== undefined) {
+      filter.periodEnd = { $gte: fromDate };
+    }
+    if (toDate !== undefined) {
+      filter.periodStart = { $lte: toDate };
+    }
+    if (String(includeInactive).toLowerCase() !== "true") {
+      filter.isActive = { $ne: false };
+    }
+
+    const [total, targets] = await Promise.all([
+      MarketingTarget.countDocuments(filter),
+      MarketingTarget.find(filter)
+        .populate(
+          "marketingEmployeeId",
+          "name email designation department isActive",
+        )
+        .populate("trainerId", "name email")
+        .sort({ periodStart: -1, createdAt: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit)
+        .lean(),
+    ]);
+    const data = await getTargetMetrics(targets);
+
+    return res.status(200).json({
+      success: true,
+      page: pagination.page,
+      limit: pagination.limit,
+      total,
+      totalPages: Math.ceil(total / pagination.limit),
+      targets: data,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getAdminMarketingSubmissions = async (req, res) => {
+  try {
+    const {
+      marketingEmployeeId,
+      periodType,
+      status,
+      date,
+      fromDate,
+      toDate,
+    } = req.query;
+    const pagination = getPagination(req.query);
+
+    if (!pagination) {
+      return res.status(400).json({
+        success: false,
+        message: "page must be >= 1 and limit must be between 1 and 100",
+      });
+    }
+    if (!isValidDateRange(fromDate, toDate)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "fromDate and toDate must be valid YYYY-MM-DD dates, and fromDate cannot be after toDate",
+      });
+    }
+    if (date !== undefined && !isValidDateOnly(date)) {
+      return res.status(400).json({
+        success: false,
+        message: "date must be a valid YYYY-MM-DD date",
+      });
+    }
+    if (date !== undefined && (fromDate !== undefined || toDate !== undefined)) {
+      return res.status(400).json({
+        success: false,
+        message: "Use date or fromDate/toDate filters, not both",
+      });
+    }
+    if (
+      marketingEmployeeId !== undefined &&
+      !mongoose.isValidObjectId(marketingEmployeeId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "marketingEmployeeId must be a valid ID",
+      });
+    }
+    if (
+      periodType !== undefined &&
+      !["daily", "weekly", "monthly"].includes(periodType)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "periodType must be daily, weekly, or monthly",
+      });
+    }
+    if (
+      status !== undefined &&
+      !["pending", "approved", "rejected"].includes(status)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "status must be pending, approved, or rejected",
+      });
+    }
+
+    const filter = {};
+    if (marketingEmployeeId !== undefined) {
+      filter.marketingEmployeeId = marketingEmployeeId;
+    }
+    if (periodType !== undefined) {
+      const targetFilter = { periodType };
+      if (marketingEmployeeId !== undefined) {
+        targetFilter.marketingEmployeeId = marketingEmployeeId;
+      }
+      filter.targetId = {
+        $in: await MarketingTarget.distinct("_id", targetFilter),
+      };
+    }
+    if (status !== undefined) {
+      filter.reviewStatus = status;
+    }
+    if (date !== undefined) {
+      filter.workDate = date;
+    } else if (fromDate !== undefined || toDate !== undefined) {
+      filter.workDate = {};
+      if (fromDate !== undefined) {
+        filter.workDate.$gte = fromDate;
+      }
+      if (toDate !== undefined) {
+        filter.workDate.$lte = toDate;
+      }
+    }
+
+    const [total, submissions] = await Promise.all([
+      MarketingSubmission.countDocuments(filter),
+      MarketingSubmission.find(filter)
+        .populate("targetId")
+        .populate(
+          "marketingEmployeeId",
+          "name email designation department isActive",
+        )
+        .populate("trainerId", "name email")
+        .populate("reviewedBy", "name email")
+        .sort({ workDate: -1, createdAt: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit)
+        .lean(),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      page: pagination.page,
+      limit: pagination.limit,
+      total,
+      totalPages: Math.ceil(total / pagination.limit),
+      submissions,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   createMarketingTarget,
   updateMarketingTarget,
@@ -943,4 +1410,7 @@ module.exports = {
   deleteMarketingProfile,
   getMarketingSubmissions: (req, res) => getMarketingSubmissions(req, res),
   submitMarketingWork,
+  getAdminMarketingOverview,
+  getAdminMarketingTargets,
+  getAdminMarketingSubmissions,
 };

@@ -91,6 +91,113 @@ Response (`200`):
 }
 ```
 
+### Admin marketing overview
+
+`GET /api/admin/marketing/dashboard` (admin token). Optional query parameters:
+
+- `department=Sales%20and%20Marketing`
+- `marketingEmployeeId=<id>`
+- `periodType=daily|weekly|monthly`
+- `periodType` filters both assigned target counts and submissions by the
+  period type of their linked target
+- `fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD` (targets overlapping the range and
+  submissions whose work date is in the range)
+- `isActive=true|false` (filter employee accounts; omitted includes both)
+
+The response gives each employee's assigned target counts by period and task
+submission counts by review status.
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "filters": {
+    "marketingEmployeeId": null,
+    "department": "Sales and Marketing",
+    "periodType": null,
+    "fromDate": "2026-11-01",
+    "toDate": "2026-11-30",
+    "isActive": null
+  },
+  "total": 1,
+  "employees": [
+    {
+      "_id": "665000000000000000000001",
+      "name": "Asha Sharma",
+      "email": "asha@example.com",
+      "role": "marketing_employee",
+      "department": "Sales and Marketing",
+      "isActive": true,
+      "assignedTargets": {
+        "total": 3,
+        "active": 3,
+        "daily": 1,
+        "weekly": 1,
+        "monthly": 1
+      },
+      "uploadedTasks": {
+        "total": 4,
+        "pending": 1,
+        "approved": 2,
+        "rejected": 1
+      }
+    }
+  ]
+}
+```
+
+### Admin target history
+
+`GET /api/admin/marketing/targets` (admin token). Optional filters:
+`marketingEmployeeId`, `periodType`, `fromDate`, `toDate`, and
+`includeInactive=true`. Pagination: `page` (default `1`) and `limit` (default
+`25`, maximum `100`). Date filters select targets whose periods overlap the
+requested range.
+
+Response (`200`): `{ "success": true, "page": 1, "limit": 25, "total": 3,
+"totalPages": 1, "targets": [...] }`. Each target includes the employee,
+trainer, assigned email/WhatsApp target, and approved productivity metrics.
+
+### Admin uploaded task history and review status
+
+`GET /api/admin/marketing/submissions` (admin token). Optional filters:
+`marketingEmployeeId`, `periodType=daily|weekly|monthly`,
+`status=pending|approved|rejected`, `date=YYYY-MM-DD`, or
+`fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD`. Use either `date` or a date range.
+Pagination: `page` (default `1`) and `limit` (default `25`, maximum `100`).
+This endpoint includes previous dates and returns each uploaded task with
+employee, target, trainer, review status, and review comment.
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "page": 1,
+  "limit": 25,
+  "total": 1,
+  "totalPages": 1,
+  "submissions": [
+    {
+      "_id": "665000000000000000000020",
+      "workDate": "2026-11-24",
+      "channel": "email",
+      "activityCount": 30,
+      "reviewStatus": "pending",
+      "description": "Sent campaign follow-up emails",
+      "marketingEmployeeId": {
+        "_id": "665000000000000000000001",
+        "name": "Asha Sharma",
+        "email": "asha@example.com"
+      },
+      "reviewedBy": null,
+      "reviewComment": ""
+    }
+  ]
+}
+```
+
 ## Trainer APIs
 
 ### Marketing overview/counts
@@ -469,6 +576,49 @@ account and blocks future logins while preserving its targets and submission
 history. An admin can reactivate it using
 `PATCH /api/admin/marketing-employees/:userId/status` with
 `{ "isActive": true }`.
+
+### View own attendance
+
+`GET /api/marketing/attendance/today` returns today's attendance, an approved
+leave record, or `data: null` if no record exists.
+
+`GET /api/marketing/attendance?view=monthly&month=November&year=2026` returns
+the signed-in marketing employee's own attendance history. `view` can be
+`monthly` (default) or `daily`; for daily view, pass a day number:
+`?view=daily&month=November&year=2026&date=26`. Only this account's attendance
+and approved leave are included; callers cannot request another employee's
+records.
+
+Example response (`200`):
+
+```json
+{
+  "success": true,
+  "userId": "665000000000000000000001",
+  "view": "monthly",
+  "month": "November",
+  "year": 2026,
+  "count": 1,
+  "summary": {
+    "punchInDays": 1,
+    "punchOutDays": 1,
+    "approvedLeaveDays": 0
+  },
+  "data": [
+    {
+      "_id": "665000000000000000000030",
+      "recordType": "attendance",
+      "date": 26,
+      "month": "November",
+      "year": 2026,
+      "punchInTime": "2026-11-26T03:30:00.000Z",
+      "punchOutTime": "2026-11-26T12:30:00.000Z",
+      "totalHours": "9.00 hrs",
+      "status": "punched-out"
+    }
+  ]
+}
+```
 
 ### Submit daily work
 

@@ -36,6 +36,11 @@ const {
 const { upload } = require("../config/cloudinary");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
+const {
+  getAdminMarketingOverview,
+  getAdminMarketingTargets,
+  getAdminMarketingSubmissions,
+} = require("../controllers/marketing.controller");
 
 const router = express.Router();
 
@@ -85,6 +90,9 @@ router.post(
   createMarketingEmployee,
 );
 router.get("/marketing-employees", isAdmin, getMarketingEmployees);
+router.get("/marketing/dashboard", isAdmin, getAdminMarketingOverview);
+router.get("/marketing/targets", isAdmin, getAdminMarketingTargets);
+router.get("/marketing/submissions", isAdmin, getAdminMarketingSubmissions);
 router.patch(
   "/marketing-employees/:userId/status",
   isAdmin,
