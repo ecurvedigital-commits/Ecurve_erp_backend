@@ -294,7 +294,9 @@ Example response:
 
 `GET /api/marketing/dashboard?date=2026-11-24` (marketing employee token;
 `date` is optional and defaults to today's India date). Response includes
-`profile`, active `targets` with productivity metrics, and `recentSubmissions`.
+`profile`, active `targets` with productivity metrics, `dailyTargets` (targets
+whose assigned period is daily), and `recentSubmissions`. Weekly and monthly
+targets covering the requested date remain available in `targets`.
 
 Example response (`200`):
 
@@ -321,15 +323,29 @@ Example response (`200`):
       "productivityPercent": 32
     }
   ],
+  "dailyTargets": [],
   "recentSubmissions": []
 }
 ```
 ### Submit daily work
 
 `POST /api/marketing/submissions` (multipart form data; marketing employee
-token). Required fields: `targetId`, `workDate`, `emailsSent`,
-`whatsappMessagesSent`, and `description`. Optional file: `attachment`.
-Submit once per target per date; the date must fall within that target period.
+token). Required fields: `targetId`, `workDate`, `channel` (`email` or
+`whatsapp`), `activityCount` (positive integer), and `description`. Optional
+file: `attachment`. Submit once per channel, target, and date; both an email and
+a WhatsApp submission can be made for the same target/date. The date must fall
+within that target period.
+
+Example request fields:
+
+```text
+targetId=665000000000000000000010
+workDate=2026-11-24
+channel=email
+activityCount=30
+description=Sent campaign follow-up emails
+attachment=<optional evidence file>
+```
 
 Example response (`201`):
 
@@ -343,9 +359,11 @@ Example response (`201`):
     "marketingEmployeeId": "665000000000000000000001",
     "trainerId": "665000000000000000000002",
     "workDate": "2026-11-24",
+    "channel": "email",
+    "activityCount": 30,
     "emailsSent": 30,
-    "whatsappMessagesSent": 15,
-    "description": "Sent campaign follow-ups and shared product information.",
+    "whatsappMessagesSent": 0,
+    "description": "Sent campaign follow-up emails",
     "attachmentUrl": "",
     "reviewStatus": "pending",
     "reviewedAt": null,
@@ -366,3 +384,17 @@ Validation errors return `{ "success": false, "message": "..." }`; common status
 codes are `400` for invalid input, `401`/`403` for authentication or role
 problems, `404` for missing records, and `409` for duplicate targets or daily
 submissions.
+
+### Existing database index migration
+
+The earlier submission schema allowed only one submission per target/date.
+Before deploying this per-channel submission update to a database that already
+has the old index, replace it once in `mongosh`:
+
+```javascript
+db.marketingsubmissions.dropIndex("targetId_1_workDate_1");
+db.marketingsubmissions.createIndex(
+  { targetId: 1, workDate: 1, channel: 1 },
+  { unique: true }
+);
+```

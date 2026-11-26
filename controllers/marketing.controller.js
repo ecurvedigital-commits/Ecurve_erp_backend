@@ -378,10 +378,11 @@ const getTrainerMarketingSubmissions = (req, res) =>
 const submitMarketingWork = async (req, res) => {
   try {
     const { targetId, workDate, description } = req.body || {};
-    const emailsSent = readNonNegativeInteger(req.body?.emailsSent);
-    const whatsappMessagesSent = readNonNegativeInteger(
-      req.body?.whatsappMessagesSent,
-    );
+    const channel =
+      typeof req.body?.channel === "string"
+        ? req.body.channel.toLowerCase()
+        : "";
+    const activityCount = readNonNegativeInteger(req.body?.activityCount);
 
     if (!mongoose.isValidObjectId(targetId)) {
       return res.status(400).json({
@@ -395,15 +396,16 @@ const submitMarketingWork = async (req, res) => {
         message: "workDate must be a valid YYYY-MM-DD date",
       });
     }
-    if (
-      emailsSent === null ||
-      whatsappMessagesSent === null ||
-      emailsSent + whatsappMessagesSent < 1
-    ) {
+    if (!["email", "whatsapp"].includes(channel)) {
       return res.status(400).json({
         success: false,
-        message:
-          "emailsSent and whatsappMessagesSent must be non-negative integers with a total greater than zero",
+        message: "channel must be email or whatsapp",
+      });
+    }
+    if (activityCount === null || activityCount < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "activityCount must be a positive integer",
       });
     }
     if (typeof description !== "string" || !description.trim()) {
@@ -433,11 +435,13 @@ const submitMarketingWork = async (req, res) => {
     const existingSubmission = await MarketingSubmission.findOne({
       targetId: target._id,
       workDate,
+      channel,
     }).select("_id");
     if (existingSubmission) {
       return res.status(409).json({
         success: false,
-        message: "Work has already been submitted for this target and date",
+        message:
+          "Work for this channel has already been submitted for this target and date",
       });
     }
 
@@ -449,8 +453,10 @@ const submitMarketingWork = async (req, res) => {
       marketingEmployeeId: req.user.userId,
       trainerId: target.trainerId,
       workDate,
-      emailsSent,
-      whatsappMessagesSent,
+      channel,
+      activityCount,
+      emailsSent: channel === "email" ? activityCount : 0,
+      whatsappMessagesSent: channel === "whatsapp" ? activityCount : 0,
       description: description.trim(),
       attachmentUrl,
     });
@@ -464,7 +470,7 @@ const submitMarketingWork = async (req, res) => {
     if (error.code === 11000) {
       return res.status(409).json({
         success: false,
-        message: "Work has already been submitted for this target and date",
+        message: "Work for this channel has already been submitted for this target and date",
       });
     }
     return res.status(500).json({
@@ -576,11 +582,15 @@ const getMarketingDashboard = async (req, res) => {
       });
     }
 
+    const targetMetrics = await getTargetMetrics(targets);
     return res.status(200).json({
       success: true,
       date,
       profile: employee,
-      targets: await getTargetMetrics(targets),
+      targets: targetMetrics,
+      dailyTargets: targetMetrics.filter(
+        (target) => target.periodType === "daily",
+      ),
       recentSubmissions,
     });
   } catch (error) {

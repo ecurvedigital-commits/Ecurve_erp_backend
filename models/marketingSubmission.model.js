@@ -24,15 +24,26 @@ const marketingSubmissionSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    channel: {
+      type: String,
+      enum: ["email", "whatsapp", "combined"],
+      default: "combined",
+      required: true,
+    },
+    activityCount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     emailsSent: {
       type: Number,
       min: 0,
-      required: true,
+      default: 0,
     },
     whatsappMessagesSent: {
       type: Number,
       min: 0,
-      required: true,
+      default: 0,
     },
     description: {
       type: String,
@@ -68,7 +79,7 @@ const marketingSubmissionSchema = new mongoose.Schema(
 );
 
 marketingSubmissionSchema.index(
-  { targetId: 1, workDate: 1 },
+  { targetId: 1, workDate: 1, channel: 1 },
   { unique: true },
 );
 
