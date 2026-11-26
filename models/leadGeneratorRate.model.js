@@ -8,7 +8,7 @@ const leadGeneratorRateSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
-    trainerId: {
+    adminId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,

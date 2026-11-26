@@ -39,8 +39,6 @@ const {
   deleteMeetingCoordinatorTask,
 } = require("../controllers/meetingCoordinator.controller");
 const {
-  getTrainerLeadGenerators,
-  setLeadGeneratorRate,
   getTrainerLeadGeneratorTasks,
   reviewLeadGeneratorTask,
 } = require("../controllers/leadGenerator.controller");
@@ -89,16 +87,6 @@ router.delete(
   "/meeting-coordinator/tasks/:taskId",
   authorizeRoles("trainer"),
   deleteMeetingCoordinatorTask,
-);
-router.get(
-  "/lead-generators",
-  authorizeRoles("trainer"),
-  getTrainerLeadGenerators,
-);
-router.put(
-  "/lead-generators/:leadGeneratorId/rate",
-  authorizeRoles("trainer"),
-  setLeadGeneratorRate,
 );
 router.get(
   "/lead-generators/leads",

@@ -82,23 +82,45 @@ below.
 }
 ```
 
-## Trainer sets the per-lead rate
+## Admin sets the per-lead earning
 
-`GET /api/trainer/lead-generators` returns active Lead Generator accounts and
-any trainer/rate already configured for them.
+`GET /api/admin/lead-generators` returns active Lead Generator accounts with
+their current Admin-set rate, if one exists.
 
-`PUT /api/trainer/lead-generators/:leadGeneratorId/rate`:
+Response (`200`):
 
 ```json
 {
-  "perLeadRate": 250
+  "success": true,
+  "total": 1,
+  "leadGenerators": [
+    {
+      "_id": "<user-id>",
+      "name": "Aarav Sharma",
+      "email": "aarav@example.com",
+      "role": "lead_generator",
+      "rateSetBy": {
+        "_id": "<admin-id>",
+        "name": "Admin",
+        "email": "admin@example.com"
+      },
+      "perLeadRate": 1000
+    }
+  ]
 }
 ```
 
-The rate must be a positive amount with up to two decimal places. A Lead
-Generator can be assigned to one trainer; only that trainer can change the rate
-and review their submitted leads. Each new submission records the rate that
-was active when it was submitted.
+`PUT /api/admin/lead-generators/:leadGeneratorId/rate`:
+
+```json
+{
+  "perLeadRate": 1000
+}
+```
+
+Only Admin can set or change the rate. It must be a positive amount with up to
+two decimal places. Each lead submission snapshots the Admin-set rate active
+when the lead was submitted, so later rate changes affect new submissions.
 
 Response (`200`):
 
@@ -112,12 +134,12 @@ Response (`200`):
       "name": "Aarav Sharma",
       "email": "aarav@example.com"
     },
-    "trainer": {
-      "_id": "<trainer-id>",
-      "name": "Trainer",
-      "email": "trainer@example.com"
+    "admin": {
+      "_id": "<admin-id>",
+      "name": "Admin",
+      "email": "admin@example.com"
     },
-    "perLeadRate": 250,
+    "perLeadRate": 1000,
     "updatedAt": "2026-11-26T10:00:00.000Z"
   }
 }
@@ -135,8 +157,9 @@ Response (`200`):
 | `screenshot` | Yes | Screenshot file |
 
 Response (`201`) includes the created lead task with `status: "pending"`,
-`rateAtSubmission`, and the Cloudinary `screenshotUrl`. A trainer must set the
-per-lead rate before submissions are accepted.
+`rateAtSubmission`, and the Cloudinary `screenshotUrl`. Admin must set the
+per-lead rate before submissions are accepted. The task then appears in the
+Trainer review queue.
 
 ```json
 {
@@ -145,12 +168,11 @@ per-lead rate before submissions are accepted.
   "data": {
     "_id": "<lead-task-id>",
     "leadGeneratorId": "<user-id>",
-    "trainerId": "<trainer-id>",
     "taskDate": "2026-11-26",
     "title": "Potential customer",
     "description": "Contact and qualification details",
     "screenshotUrl": "<cloudinary-url>",
-    "rateAtSubmission": 250,
+    "rateAtSubmission": 1000,
     "incentiveAmount": 0,
     "status": "pending"
   }
@@ -163,7 +185,7 @@ Lead Generator's submissions. Both query parameters are optional.
 ## Lead Generator dashboard
 
 `GET /api/lead-generator/dashboard?month=2026-11` returns the employee profile,
-assigned trainer and rate, monthly lead status counts, recent submissions,
+Admin-set per-lead rate, monthly lead status counts, recent submissions,
 salary and productivity. `month` is optional and defaults to the current
 India-time month.
 
@@ -194,16 +216,23 @@ Example response shape:
 {
   "success": true,
   "month": "2026-11",
-  "trainer": {
-    "_id": "<trainer-id>",
-    "name": "Trainer",
-    "email": "trainer@example.com"
+  "rateSetBy": {
+    "_id": "<admin-id>",
+    "name": "Admin",
+    "email": "admin@example.com"
   },
-  "perLeadRate": 250,
+  "perLeadRate": 1000,
+  "earnings": {
+    "perLeadAmount": 1000,
+    "approvedLeads": 2,
+    "pendingLeads": 3,
+    "rejectedLeads": 1,
+    "approvedLeadEarnings": 2000
+  },
   "salary": {
     "monthlyBaseSalary": 30000,
-    "monthlyIncentive": 500,
-    "estimatedMonthlyTotal": 30500,
+    "monthlyIncentive": 2000,
+    "estimatedMonthlyTotal": 32000,
     "updatedAt": "2026-11-20T08:30:00.000Z"
   },
   "productivity": {
@@ -231,17 +260,43 @@ subtracts `1`. Pending/rejected leads do not count, and the current day is not
 deducted until it is complete. Multiple approved leads on one day count as one
 productive day.
 
-The salary response separates the admin-set monthly base salary from the
-approved-lead incentive. Incentive is the sum of each approved lead's
-`rateAtSubmission`; the estimated monthly total is base salary plus incentive.
-The admin can set/update the base salary using
+Approved-lead earnings are calculated as the sum of each approved lead's
+`rateAtSubmission`; pending and rejected leads earn nothing. If an Admin-set
+monthly base salary also exists, it is shown separately and included in
+`estimatedMonthlyTotal`. The Admin can set/update the base salary using
 `PUT /api/admin/adjust-salary/:userId` with `{"salary": 30000}`.
 
 ## Trainer reviews submitted leads
 
 `GET /api/trainer/lead-generators/leads?month=2026-11&status=pending&leadGeneratorId=<id>`
-returns leads assigned to the authenticated trainer. All query parameters are
-optional.
+returns Lead Generator submissions for Trainer review. Any Trainer can see and
+review the submissions. All query parameters are optional.
+
+Example response:
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "tasks": [
+    {
+      "_id": "<lead-task-id>",
+      "leadGeneratorId": {
+        "_id": "<user-id>",
+        "name": "Aarav Sharma",
+        "email": "aarav@example.com"
+      },
+      "taskDate": "2026-11-26",
+      "title": "Potential customer",
+      "description": "Contact and qualification details",
+      "screenshotUrl": "<cloudinary-url>",
+      "rateAtSubmission": 1000,
+      "incentiveAmount": 0,
+      "status": "pending"
+    }
+  ]
+}
+```
 
 `PATCH /api/trainer/lead-generators/leads/:taskId/review`:
 
@@ -260,3 +315,38 @@ can be reviewed only once.
 Successful response (`200`) returns the updated lead in `data`, including its
 final `status`, `incentiveAmount`, `reviewedBy`, `reviewedAt`, and
 `reviewComment`.
+
+An approval sets `incentiveAmount` to the snapshotted rate; rejection sets it
+to `0`. The Lead Generator dashboard then reflects updated approved, pending,
+and rejected counts and approved-lead earnings.
+
+Example approval response:
+
+```json
+{
+  "success": true,
+  "message": "Lead approved successfully",
+  "data": {
+    "_id": "<lead-task-id>",
+    "leadGeneratorId": {
+      "_id": "<user-id>",
+      "name": "Aarav Sharma",
+      "email": "aarav@example.com",
+      "role": "lead_generator"
+    },
+    "taskDate": "2026-11-26",
+    "title": "Potential customer",
+    "status": "approved",
+    "rateAtSubmission": 1000,
+    "incentiveAmount": 1000,
+    "reviewedBy": {
+      "_id": "<trainer-id>",
+      "name": "Trainer",
+      "email": "trainer@example.com",
+      "role": "trainer"
+    },
+    "reviewedAt": "2026-11-26T14:00:00.000Z",
+    "reviewComment": "Lead details verified"
+  }
+}
+```

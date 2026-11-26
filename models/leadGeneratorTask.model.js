@@ -8,12 +8,6 @@ const leadGeneratorTaskSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    trainerId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-      index: true,
-    },
     taskDate: {
       type: String,
       required: true,

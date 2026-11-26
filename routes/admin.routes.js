@@ -46,6 +46,10 @@ const {
   createMarketingTarget,
   getMarketingEmployeesWithTargets,
 } = require("../controllers/marketing.controller");
+const {
+  getAdminLeadGenerators,
+  setAdminLeadGeneratorRate,
+} = require("../controllers/leadGenerator.controller");
 
 const router = express.Router();
 
@@ -93,6 +97,12 @@ router.post(
   isAdmin,
   upload.single("profilePhoto"),
   createLeadGenerator,
+);
+router.get("/lead-generators", isAdmin, getAdminLeadGenerators);
+router.put(
+  "/lead-generators/:leadGeneratorId/rate",
+  isAdmin,
+  setAdminLeadGeneratorRate,
 );
 router.post(
   "/create-trainer",

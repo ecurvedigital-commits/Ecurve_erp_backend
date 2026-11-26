@@ -114,8 +114,11 @@ const getLeadGeneratorDashboard = async (req, res) => {
     const rangeStart = start > createdDate ? start : createdDate;
     const [salaryRecord, rate, monthTasks, approvedDates] = await Promise.all([
       Salary.findOne({ userId: req.user.userId }).lean(),
-      LeadGeneratorRate.findOne({ leadGeneratorId: req.user.userId })
-        .populate("trainerId", "name email")
+      LeadGeneratorRate.findOne({
+        leadGeneratorId: req.user.userId,
+        adminId: { $exists: true },
+      })
+        .populate("adminId", "name email")
         .lean(),
       LeadGeneratorTask.find({
         leadGeneratorId: req.user.userId,
@@ -177,8 +180,15 @@ const getLeadGeneratorDashboard = async (req, res) => {
       success: true,
       month,
       profile,
-      trainer: rate ? rate.trainerId : null,
+      rateSetBy: rate ? rate.adminId : null,
       perLeadRate: rate ? rate.perLeadRate : null,
+      earnings: {
+        perLeadAmount: rate ? rate.perLeadRate : null,
+        approvedLeads: monthly.approvedLeads,
+        pendingLeads: monthly.pendingLeads,
+        rejectedLeads: monthly.rejectedLeads,
+        approvedLeadEarnings: monthlyIncentive,
+      },
       salary: {
         hasAdminSetSalary: Boolean(salaryRecord),
         adminUpdatedSalary: salaryRecord ? monthlyBaseSalary : null,
@@ -306,11 +316,12 @@ const submitLeadGeneratorTask = async (req, res) => {
 
     const rate = await LeadGeneratorRate.findOne({
       leadGeneratorId: req.user.userId,
+      adminId: { $exists: true },
     }).lean();
     if (!rate) {
       return res.status(409).json({
         success: false,
-        message: "A trainer must set your per-lead rate before you can submit leads",
+        message: "Admin must set your per-lead rate before you can submit leads",
       });
     }
 
@@ -320,7 +331,6 @@ const submitLeadGeneratorTask = async (req, res) => {
     );
     const task = await LeadGeneratorTask.create({
       leadGeneratorId: req.user.userId,
-      trainerId: rate.trainerId,
       taskDate,
       title: title.trim(),
       description: description.trim(),
@@ -341,19 +351,22 @@ const submitLeadGeneratorTask = async (req, res) => {
   }
 };
 
-const getTrainerLeadGenerators = async (req, res) => {
+const getAdminLeadGenerators = async (req, res) => {
   try {
     const users = await User.find({
       role: "lead_generator",
       isActive: { $ne: false },
     })
-      .select("name email phone designation department profilePhoto isActive")
+      .select(
+        "name email role phone designation department profilePhoto isActive",
+      )
       .sort({ name: 1 })
       .lean();
     const rates = await LeadGeneratorRate.find({
       leadGeneratorId: { $in: users.map((user) => user._id) },
+      adminId: { $exists: true },
     })
-      .populate("trainerId", "name email")
+      .populate("adminId", "name email")
       .lean();
     const rateByUserId = new Map(
       rates.map((rate) => [String(rate.leadGeneratorId), rate]),
@@ -366,7 +379,7 @@ const getTrainerLeadGenerators = async (req, res) => {
         const rate = rateByUserId.get(String(user._id));
         return {
           ...user,
-          trainer: rate ? rate.trainerId : null,
+          rateSetBy: rate ? rate.adminId : null,
           perLeadRate: rate ? rate.perLeadRate : null,
         };
       }),
@@ -379,7 +392,7 @@ const getTrainerLeadGenerators = async (req, res) => {
   }
 };
 
-const setLeadGeneratorRate = async (req, res) => {
+const setAdminLeadGeneratorRate = async (req, res) => {
   try {
     const { leadGeneratorId } = req.params;
     const rawRate = req.body && req.body.perLeadRate;
@@ -408,6 +421,7 @@ const setLeadGeneratorRate = async (req, res) => {
     const user = await User.findOne({
       _id: leadGeneratorId,
       role: "lead_generator",
+      isActive: { $ne: false },
     })
       .select("name email")
       .lean();
@@ -418,30 +432,17 @@ const setLeadGeneratorRate = async (req, res) => {
       });
     }
 
-    const existingRate = await LeadGeneratorRate.findOne({
-      leadGeneratorId,
-    }).lean();
-    if (
-      existingRate &&
-      String(existingRate.trainerId) !== String(req.user.userId)
-    ) {
-      return res.status(409).json({
-        success: false,
-        message: "This Lead Generator is already assigned to another trainer",
-      });
-    }
-
     const rate = await LeadGeneratorRate.findOneAndUpdate(
       { leadGeneratorId },
       {
         $set: {
-          trainerId: req.user.userId,
+          adminId: req.user.userId,
           perLeadRate,
         },
       },
       { new: true, upsert: true, runValidators: true },
     )
-      .populate("trainerId", "name email")
+      .populate("adminId", "name email")
       .lean();
 
     return res.status(200).json({
@@ -449,7 +450,7 @@ const setLeadGeneratorRate = async (req, res) => {
       message: "Lead Generator per-lead rate updated successfully",
       data: {
         leadGenerator: user,
-        trainer: rate.trainerId,
+        admin: rate.adminId,
         perLeadRate: rate.perLeadRate,
         updatedAt: rate.updatedAt,
       },
@@ -464,7 +465,7 @@ const setLeadGeneratorRate = async (req, res) => {
 
 const getTrainerLeadGeneratorTasks = async (req, res) => {
   try {
-    const filter = { trainerId: req.user.userId };
+    const filter = {};
     if (req.query.leadGeneratorId !== undefined) {
       if (!mongoose.isValidObjectId(req.query.leadGeneratorId)) {
         return res.status(400).json({
@@ -544,18 +545,12 @@ const reviewLeadGeneratorTask = async (req, res) => {
     }
 
     const currentTask = await LeadGeneratorTask.findById(taskId)
-      .select("trainerId status rateAtSubmission")
+      .select("status rateAtSubmission")
       .lean();
     if (!currentTask) {
       return res.status(404).json({
         success: false,
         message: "Lead submission not found",
-      });
-    }
-    if (String(currentTask.trainerId) !== String(req.user.userId)) {
-      return res.status(403).json({
-        success: false,
-        message: "This lead submission is assigned to another trainer",
       });
     }
     if (currentTask.status !== "pending") {
@@ -568,7 +563,6 @@ const reviewLeadGeneratorTask = async (req, res) => {
     const task = await LeadGeneratorTask.findOneAndUpdate(
       {
         _id: taskId,
-        trainerId: req.user.userId,
         status: "pending",
       },
       {
@@ -591,18 +585,12 @@ const reviewLeadGeneratorTask = async (req, res) => {
 
     if (!task) {
       const existingTask = await LeadGeneratorTask.findById(taskId)
-        .select("trainerId status")
+        .select("status")
         .lean();
       if (!existingTask) {
         return res.status(404).json({
           success: false,
           message: "Lead submission not found",
-        });
-      }
-      if (String(existingTask.trainerId) !== String(req.user.userId)) {
-        return res.status(403).json({
-          success: false,
-          message: "This lead submission is assigned to another trainer",
         });
       }
       return res.status(409).json({
@@ -629,8 +617,8 @@ module.exports = {
   getLeadGeneratorTasks,
   getLeadGeneratorSalary,
   submitLeadGeneratorTask,
-  getTrainerLeadGenerators,
-  setLeadGeneratorRate,
+  getAdminLeadGenerators,
+  setAdminLeadGeneratorRate,
   getTrainerLeadGeneratorTasks,
   reviewLeadGeneratorTask,
 };
