@@ -41,6 +41,7 @@ const {
 const {
   getTrainerLeadGeneratorTasks,
   reviewLeadGeneratorTask,
+  deleteLeadGeneratorTask,
 } = require("../controllers/leadGenerator.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
@@ -97,6 +98,11 @@ router.patch(
   "/lead-generators/leads/:taskId/review",
   authorizeRoles("trainer"),
   reviewLeadGeneratorTask,
+);
+router.delete(
+  "/lead-generators/leads/:taskId",
+  authorizeRoles("trainer"),
+  deleteLeadGeneratorTask,
 );
 
 router.get("/marketing/dashboard", getTrainerMarketingDashboard);

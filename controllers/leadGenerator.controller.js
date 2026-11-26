@@ -612,6 +612,44 @@ const reviewLeadGeneratorTask = async (req, res) => {
   }
 };
 
+const deleteLeadGeneratorTask = async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    if (!mongoose.isValidObjectId(taskId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid taskId is required",
+      });
+    }
+
+    const task = await LeadGeneratorTask.findByIdAndDelete(taskId)
+      .select(
+        "_id leadGeneratorId taskDate title status rateAtSubmission incentiveAmount reviewedBy reviewedAt reviewComment",
+      )
+      .populate("leadGeneratorId", "name email role")
+      .populate("reviewedBy", "name email role")
+      .lean();
+
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Lead submission not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Lead Generator submission deleted successfully",
+      data: task,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   getLeadGeneratorDashboard,
   getLeadGeneratorTasks,
@@ -621,4 +659,5 @@ module.exports = {
   setAdminLeadGeneratorRate,
   getTrainerLeadGeneratorTasks,
   reviewLeadGeneratorTask,
+  deleteLeadGeneratorTask,
 };

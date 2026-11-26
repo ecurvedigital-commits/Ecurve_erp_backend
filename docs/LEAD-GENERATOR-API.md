@@ -320,6 +320,38 @@ An approval sets `incentiveAmount` to the snapshotted rate; rejection sets it
 to `0`. The Lead Generator dashboard then reflects updated approved, pending,
 and rejected counts and approved-lead earnings.
 
+## Trainer deletes a lead submission
+
+`DELETE /api/trainer/lead-generators/leads/:taskId` (Trainer token). No request
+body is required. A Trainer can permanently delete a lead in `pending`,
+`approved`, or `rejected` status.
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Lead Generator submission deleted successfully",
+  "data": {
+    "_id": "<lead-task-id>",
+    "leadGeneratorId": {
+      "_id": "<user-id>",
+      "name": "Aarav Sharma",
+      "email": "aarav@example.com",
+      "role": "lead_generator"
+    },
+    "taskDate": "2026-11-26",
+    "title": "Potential customer",
+    "status": "approved",
+    "rateAtSubmission": 1000,
+    "incentiveAmount": 1000
+  }
+}
+```
+
+Deleting an approved submission removes it from the Lead Generator's approved
+count, earnings, and productivity calculation.
+
 Example approval response:
 
 ```json
