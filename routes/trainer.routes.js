@@ -38,6 +38,12 @@ const {
   reviewMeetingCoordinatorTask,
   deleteMeetingCoordinatorTask,
 } = require("../controllers/meetingCoordinator.controller");
+const {
+  getTrainerLeadGenerators,
+  setLeadGeneratorRate,
+  getTrainerLeadGeneratorTasks,
+  reviewLeadGeneratorTask,
+} = require("../controllers/leadGenerator.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 const { upload } = require("../config/cloudinary");
@@ -83,6 +89,26 @@ router.delete(
   "/meeting-coordinator/tasks/:taskId",
   authorizeRoles("trainer"),
   deleteMeetingCoordinatorTask,
+);
+router.get(
+  "/lead-generators",
+  authorizeRoles("trainer"),
+  getTrainerLeadGenerators,
+);
+router.put(
+  "/lead-generators/:leadGeneratorId/rate",
+  authorizeRoles("trainer"),
+  setLeadGeneratorRate,
+);
+router.get(
+  "/lead-generators/leads",
+  authorizeRoles("trainer"),
+  getTrainerLeadGeneratorTasks,
+);
+router.patch(
+  "/lead-generators/leads/:taskId/review",
+  authorizeRoles("trainer"),
+  reviewLeadGeneratorTask,
 );
 
 router.get("/marketing/dashboard", getTrainerMarketingDashboard);

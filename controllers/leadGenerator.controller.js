@@ -94,22 +94,23 @@ const getLeadGeneratorDashboard = async (req, res) => {
     }
 
     const today = getIndiaDate();
+    const currentMonth = getIndiaMonth();
     const createdDate = getIndiaDate(profile.createdAt);
     const { start, endExclusive } = getMonthRange(month);
     const monthThrough =
-      month === getIndiaMonth()
+      month === currentMonth
         ? today
-        : month < getIndiaMonth()
-          ? addDay(endExclusive.slice(0, 10)) === endExclusive
-            ? new Date(`${endExclusive}T00:00:00.000Z`)
-                .toISOString()
-                .slice(0, 10)
-            : today
-          : "";
-
-    const monthEnd = addDay(endExclusive.slice(0, 10));
-    const completedMonthThrough =
-      month < getIndiaMonth() ? addDay(monthEnd) : monthThrough;
+        : month < currentMonth
+          ? new Date(
+              Date.UTC(
+                Number(month.slice(0, 4)),
+                Number(month.slice(5, 7)),
+                0,
+              ),
+            )
+              .toISOString()
+              .slice(0, 10)
+          : null;
     const rangeStart = start > createdDate ? start : createdDate;
     const [salaryRecord, rate, monthTasks, approvedDates] = await Promise.all([
       Salary.findOne({ userId: req.user.userId }).lean(),
@@ -138,11 +139,13 @@ const getLeadGeneratorDashboard = async (req, res) => {
       today,
     );
     const monthApprovedDates = new Set(
-      approvedDates.filter((date) => date >= rangeStart && date < endExclusive),
+      approvedDates.filter(
+        (date) => date >= rangeStart && date <= (monthThrough || ""),
+      ),
     );
     const monthlyScore =
       monthThrough && rangeStart <= monthThrough
-        ? getScore(rangeStart, completedMonthThrough, monthApprovedDates, today)
+        ? getScore(rangeStart, monthThrough, monthApprovedDates, today)
         : { score: 0, productiveDays: 0, missedDays: 0 };
 
     const monthly = {
@@ -154,12 +157,21 @@ const getLeadGeneratorDashboard = async (req, res) => {
       rejectedLeads: monthTasks.filter((task) => task.status === "rejected")
         .length,
     };
-    const monthlyIncentive = monthTasks.reduce(
-      (total, task) =>
-        task.status === "approved" ? total + task.incentiveAmount : total,
-      0,
+    const monthlyIncentive = Number(
+      monthTasks
+        .reduce(
+          (total, task) =>
+            task.status === "approved"
+              ? total + Number(task.incentiveAmount || 0)
+              : total,
+          0,
+        )
+        .toFixed(2),
     );
     const monthlyBaseSalary = salaryRecord ? Number(salaryRecord.amount) : 0;
+    const estimatedMonthlyTotal = Number(
+      (monthlyBaseSalary + monthlyIncentive).toFixed(2),
+    );
 
     return res.status(200).json({
       success: true,
@@ -170,7 +182,7 @@ const getLeadGeneratorDashboard = async (req, res) => {
       salary: {
         monthlyBaseSalary,
         monthlyIncentive,
-        estimatedMonthlyTotal: monthlyBaseSalary + monthlyIncentive,
+        estimatedMonthlyTotal,
         updatedAt: salaryRecord ? salaryRecord.updatedAt : null,
       },
       productivity: {
@@ -504,6 +516,28 @@ const reviewLeadGeneratorTask = async (req, res) => {
       });
     }
 
+    const currentTask = await LeadGeneratorTask.findById(taskId)
+      .select("trainerId status rateAtSubmission")
+      .lean();
+    if (!currentTask) {
+      return res.status(404).json({
+        success: false,
+        message: "Lead submission not found",
+      });
+    }
+    if (String(currentTask.trainerId) !== String(req.user.userId)) {
+      return res.status(403).json({
+        success: false,
+        message: "This lead submission is assigned to another trainer",
+      });
+    }
+    if (currentTask.status !== "pending") {
+      return res.status(409).json({
+        success: false,
+        message: "This lead submission has already been reviewed",
+      });
+    }
+
     const task = await LeadGeneratorTask.findOneAndUpdate(
       {
         _id: taskId,
@@ -515,7 +549,7 @@ const reviewLeadGeneratorTask = async (req, res) => {
           status: normalizedStatus,
           incentiveAmount:
             normalizedStatus === "approved"
-              ? "$rateAtSubmission"
+              ? currentTask.rateAtSubmission
               : 0,
           reviewedBy: req.user.userId,
           reviewedAt: new Date(),

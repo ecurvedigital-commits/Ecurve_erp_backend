@@ -18,6 +18,7 @@ const leadRoutes = require("./routes/lead.routes");
 const invoiceRoutes = require("./routes/invoice.routes"); // Naya Invoice route import kiya gaya hai
 const marketingRoutes = require("./routes/marketing.routes");
 const meetingCoordinatorRoutes = require("./routes/meetingCoordinator.routes");
+const leadGeneratorRoutes = require("./routes/leadGenerator.routes");
 
 const app = express();
 
@@ -42,6 +43,7 @@ app.use("/api/leads", leadRoutes);
 app.use("/api/invoices", invoiceRoutes); // Naya Invoice route yahan mount kiya gaya hai
 app.use("/api/marketing", marketingRoutes);
 app.use("/api/meeting-coordinator", meetingCoordinatorRoutes);
+app.use("/api/lead-generator", leadGeneratorRoutes);
 
 app.get("/", (req, res) => {
   res.json({
