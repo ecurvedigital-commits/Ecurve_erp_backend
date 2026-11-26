@@ -555,14 +555,12 @@ const getMarketingDashboard = async (req, res) => {
       });
     }
 
-    const [employee, targets, recentSubmissions] = await Promise.all([
+    const [employee, assignedTargets, recentSubmissions] = await Promise.all([
       User.findById(req.user.userId)
         .select("name email role phone designation department profilePhoto")
         .lean(),
       MarketingTarget.find({
         marketingEmployeeId: req.user.userId,
-        periodStart: { $lte: date },
-        periodEnd: { $gte: date },
       })
         .populate("trainerId", "name email")
         .sort({ periodStart: -1 })
@@ -582,15 +580,18 @@ const getMarketingDashboard = async (req, res) => {
       });
     }
 
-    const targetMetrics = await getTargetMetrics(targets);
+    const targetMetrics = await getTargetMetrics(assignedTargets);
+    const targetOptions = targetMetrics.map((target) => ({
+      ...target,
+      isActiveForDate: target.periodStart <= date && target.periodEnd >= date,
+    }));
     return res.status(200).json({
       success: true,
       date,
       profile: employee,
-      targets: targetMetrics,
-      dailyTargets: targetMetrics.filter(
-        (target) => target.periodType === "daily",
-      ),
+      targets: targetOptions,
+      activeTargets: targetOptions.filter((target) => target.isActiveForDate),
+      dailyTargets: targetOptions,
       recentSubmissions,
     });
   } catch (error) {

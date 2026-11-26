@@ -294,9 +294,11 @@ Example response:
 
 `GET /api/marketing/dashboard?date=2026-11-24` (marketing employee token;
 `date` is optional and defaults to today's India date). Response includes
-`profile`, active `targets` with productivity metrics, `dailyTargets` (targets
-whose assigned period is daily), and `recentSubmissions`. Weekly and monthly
-targets covering the requested date remain available in `targets`.
+`profile`, all assigned `targets` with productivity metrics,
+`activeTargets` that cover the requested date, `dailyTargets` for the daily
+work-entry dropdown (includes daily, weekly, and monthly target assignments),
+and `recentSubmissions`. Each target has `isActiveForDate`; only submit work
+against a target that covers the submitted `workDate`.
 
 Example response (`200`):
 
@@ -320,10 +322,38 @@ Example response (`200`):
       "whatsappTarget": 60,
       "approvedEmails": 30,
       "approvedWhatsappMessages": 15,
-      "productivityPercent": 32
+      "productivityPercent": 32,
+      "isActiveForDate": true
     }
   ],
-  "dailyTargets": [],
+  "activeTargets": [
+    {
+      "_id": "665000000000000000000010",
+      "periodType": "weekly",
+      "periodStart": "2026-11-23",
+      "periodEnd": "2026-11-29",
+      "emailTarget": 100,
+      "whatsappTarget": 60,
+      "approvedEmails": 30,
+      "approvedWhatsappMessages": 15,
+      "productivityPercent": 32,
+      "isActiveForDate": true
+    }
+  ],
+  "dailyTargets": [
+    {
+      "_id": "665000000000000000000010",
+      "periodType": "weekly",
+      "periodStart": "2026-11-23",
+      "periodEnd": "2026-11-29",
+      "emailTarget": 100,
+      "whatsappTarget": 60,
+      "approvedEmails": 30,
+      "approvedWhatsappMessages": 15,
+      "productivityPercent": 32,
+      "isActiveForDate": true
+    }
+  ],
   "recentSubmissions": []
 }
 ```
