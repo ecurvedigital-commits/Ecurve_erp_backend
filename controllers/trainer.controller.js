@@ -58,12 +58,12 @@ const getTrainerDashboard = async (req, res) => {
           isActive: { $ne: false },
         }),
         MarketingTarget.distinct("marketingEmployeeId", {
-          trainerId,
           isActive: { $ne: false },
+          $or: [{ trainerId }, { assignmentScope: "all_trainers" }],
         }).then((employeeIds) => employeeIds.length),
         MarketingSubmission.countDocuments({
-          trainerId,
           reviewStatus: "pending",
+          $or: [{ trainerId }, { assignmentScope: "all_trainers" }],
         }),
       ]);
 

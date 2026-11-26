@@ -183,6 +183,60 @@ Response (`200`): `{ "success": true, "page": 1, "limit": 25, "total": 3,
 "totalPages": 1, "targets": [...] }`. Each target includes the employee,
 trainer, assigned email/WhatsApp target, and approved productivity metrics.
 
+### Admin assigns a marketing target
+
+`POST /api/admin/marketing/targets` (admin token, JSON). An admin-created
+target is shared with every trainer, who can see it and review submissions.
+
+```json
+{
+  "marketingEmployeeId": "665000000000000000000001",
+  "periodType": "weekly",
+  "periodStart": "2026-11-23",
+  "emailTarget": 100,
+  "whatsappTarget": 60
+}
+```
+
+Response (`201`) returns the new target with
+`"assignmentScope": "all_trainers"`, `trainerId: null`, and the admin in
+`assignedBy`. Trainers continue to assign targets using
+`POST /api/trainer/marketing/targets`; those targets have
+`"assignmentScope": "trainer"` and remain trainer-specific.
+
+Example response (`201`):
+
+```json
+{
+  "success": true,
+  "message": "Marketing target assigned successfully",
+  "data": {
+    "_id": "665000000000000000000010",
+    "marketingEmployeeId": {
+      "_id": "665000000000000000000001",
+      "name": "Asha Sharma",
+      "email": "asha@example.com"
+    },
+    "trainerId": null,
+    "assignedBy": {
+      "_id": "665000000000000000000003",
+      "name": "Admin",
+      "email": "admin@example.com",
+      "role": "admin"
+    },
+    "assignmentScope": "all_trainers",
+    "periodType": "weekly",
+    "periodStart": "2026-11-23",
+    "periodEnd": "2026-11-29",
+    "emailTarget": 100,
+    "whatsappTarget": 60,
+    "approvedEmails": 0,
+    "approvedWhatsappMessages": 0,
+    "productivityPercent": 0
+  }
+}
+```
+
 ### Admin uploaded task history and review status
 
 `GET /api/admin/marketing/submissions` (admin token). Optional filters:
@@ -226,7 +280,8 @@ Example response (`200`):
 
 ### Marketing overview/counts
 
-`GET /api/trainer/marketing/dashboard` (trainer or admin token).
+`GET /api/trainer/marketing/dashboard` (trainer or admin token). Trainers see
+their own targets plus admin-created targets shared with all trainers.
 
 Example response (`200`):
 
@@ -273,6 +328,9 @@ Example response (`200`):
 
 `POST /api/trainer/marketing/targets` (trainer or admin token, JSON).
 The selected marketing employee is linked to this trainer through the target.
+Admin-created targets use `POST /api/admin/marketing/targets` and are shared
+with all trainers. The endpoint returns `assignmentScope: "trainer"` for a
+trainer-created target.
 
 ```json
 {

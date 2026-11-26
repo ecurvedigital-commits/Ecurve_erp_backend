@@ -17,7 +17,13 @@ const marketingSubmissionSchema = new mongoose.Schema(
     trainerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      default: null,
+      index: true,
+    },
+    assignmentScope: {
+      type: String,
+      enum: ["trainer", "all_trainers"],
+      default: "trainer",
       index: true,
     },
     workDate: {

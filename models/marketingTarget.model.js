@@ -11,7 +11,18 @@ const marketingTargetSchema = new mongoose.Schema(
     trainerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      default: null,
+      index: true,
+    },
+    assignedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    assignmentScope: {
+      type: String,
+      enum: ["trainer", "all_trainers"],
+      default: "trainer",
       index: true,
     },
     periodType: {
