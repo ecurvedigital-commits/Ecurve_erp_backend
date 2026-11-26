@@ -202,6 +202,75 @@ const getMeetingCoordinatorTasks = async (req, res) => {
   }
 };
 
+const getMeetingCoordinatorTaskSummary = async (req, res) => {
+  try {
+    const month =
+      req.query.month === undefined
+        ? getCurrentIndiaMonth()
+        : req.query.month;
+    if (!isValidMonth(month)) {
+      return res.status(400).json({
+        success: false,
+        message: "month must be in YYYY-MM format",
+      });
+    }
+
+    const tasks = await MeetingCoordinatorTask.find({
+      coordinatorId: req.user.userId,
+      taskDate: { $gte: `${month}-01`, $lte: `${month}-31` },
+    })
+      .populate("reviewedBy", "name email role")
+      .sort({ taskDate: -1, createdAt: -1 })
+      .lean();
+
+    const summary = {
+      totalTasks: tasks.length,
+      pendingTasks: 0,
+      approvedTasks: 0,
+      rejectedTasks: 0,
+    };
+    const tasksByDate = new Map();
+
+    for (const task of tasks) {
+      const statusKey = `${task.status}Tasks`;
+      summary[statusKey] += 1;
+
+      const dailySummary = tasksByDate.get(task.taskDate) || {
+        date: task.taskDate,
+        totalTasks: 0,
+        pendingTasks: 0,
+        approvedTasks: 0,
+        rejectedTasks: 0,
+        tasks: [],
+      };
+      dailySummary.totalTasks += 1;
+      dailySummary[statusKey] += 1;
+      dailySummary.tasks.push(task);
+      tasksByDate.set(task.taskDate, dailySummary);
+    }
+
+    return res.status(200).json({
+      success: true,
+      month,
+      summary: {
+        ...summary,
+        successRate:
+          summary.totalTasks === 0
+            ? 0
+            : Math.round(
+                (summary.approvedTasks / summary.totalTasks) * 100,
+              ),
+      },
+      dates: Array.from(tasksByDate.values()),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const uploadMeetingCoordinatorTask = async (req, res) => {
   try {
     const { taskDate, title, description } = req.body || {};
@@ -379,6 +448,7 @@ const reviewMeetingCoordinatorTask = async (req, res) => {
 module.exports = {
   getMeetingCoordinatorDashboard,
   getMeetingCoordinatorTasks,
+  getMeetingCoordinatorTaskSummary,
   uploadMeetingCoordinatorTask,
   getTrainerMeetingCoordinatorTasks,
   reviewMeetingCoordinatorTask,

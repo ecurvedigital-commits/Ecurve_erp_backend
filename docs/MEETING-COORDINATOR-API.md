@@ -121,6 +121,51 @@ Success response (`201`):
 filters are optional; `status` accepts `pending`, `approved`, or `rejected`.
 Returns `{ "success": true, "total": 1, "tasks": [...] }`.
 
+## Tasks grouped by date and status
+
+`GET /api/meeting-coordinator/tasks/summary?month=2026-11`. The `month`
+parameter is optional and defaults to the current India month. This endpoint
+returns monthly totals and every task grouped under its selected `taskDate`,
+including title, screenshot, and review status.
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "month": "2026-11",
+  "summary": {
+    "totalTasks": 4,
+    "pendingTasks": 1,
+    "approvedTasks": 2,
+    "rejectedTasks": 1,
+    "successRate": 50
+  },
+  "dates": [
+    {
+      "date": "2026-11-26",
+      "totalTasks": 2,
+      "pendingTasks": 1,
+      "approvedTasks": 1,
+      "rejectedTasks": 0,
+      "tasks": [
+        {
+          "_id": "<task-id>",
+          "taskDate": "2026-11-26",
+          "title": "Client project kickoff",
+          "description": "Held kickoff meeting and confirmed milestones.",
+          "screenshotUrl": "https://res.cloudinary.com/example/image/upload/meeting.png",
+          "status": "pending",
+          "reviewedBy": null,
+          "reviewedAt": null,
+          "reviewComment": ""
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Trainer review queue
 
 `GET /api/trainer/meeting-coordinator/tasks?month=2026-11&status=pending`

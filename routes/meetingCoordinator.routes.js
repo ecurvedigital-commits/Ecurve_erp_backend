@@ -5,6 +5,7 @@ const {
 const {
   getMeetingCoordinatorDashboard,
   getMeetingCoordinatorTasks,
+  getMeetingCoordinatorTaskSummary,
   uploadMeetingCoordinatorTask,
 } = require("../controllers/meetingCoordinator.controller");
 const { upload } = require("../config/cloudinary");
@@ -22,6 +23,7 @@ router.use(
 );
 
 router.get("/dashboard", getMeetingCoordinatorDashboard);
+router.get("/tasks/summary", getMeetingCoordinatorTaskSummary);
 router.get("/tasks", getMeetingCoordinatorTasks);
 router.post(
   "/tasks",
