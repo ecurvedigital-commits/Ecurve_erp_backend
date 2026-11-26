@@ -105,6 +105,15 @@ const isValidDateRange = (fromDate, toDate) =>
   (toDate === undefined || isValidDateOnly(toDate)) &&
   (fromDate === undefined || toDate === undefined || fromDate <= toDate);
 
+const getTrainerAssignmentClauses = async (userId) => {
+  const adminIds = await User.distinct("_id", { role: "admin" });
+  return [
+    { trainerId: userId },
+    { assignmentScope: "all_trainers" },
+    { trainerId: { $in: adminIds } },
+  ];
+};
+
 const getTargetMetrics = async (targets) => {
   if (targets.length === 0) {
     return [];
@@ -461,10 +470,7 @@ const getMarketingEmployeesWithTargets = async (req, res) => {
       marketingEmployeeId: { $in: employeeIds },
     };
     if (req.user.role !== "admin") {
-      targetFilter.$or = [
-        { trainerId: req.user.userId },
-        { assignmentScope: "all_trainers" },
-      ];
+      targetFilter.$or = await getTrainerAssignmentClauses(req.user.userId);
     }
     if (periodType !== undefined) {
       targetFilter.periodType = periodType;
@@ -533,10 +539,7 @@ const getTrainerMarketingTargets = async (req, res) => {
   try {
     const filter = { isActive: { $ne: false } };
     if (req.user.role !== "admin") {
-      filter.$or = [
-        { trainerId: req.user.userId },
-        { assignmentScope: "all_trainers" },
-      ];
+      filter.$or = await getTrainerAssignmentClauses(req.user.userId);
     }
     if (req.query.marketingEmployeeId !== undefined) {
       if (!mongoose.isValidObjectId(req.query.marketingEmployeeId)) {
@@ -574,6 +577,10 @@ const getTrainerMarketingTargets = async (req, res) => {
 const getTrainerMarketingDashboard = async (req, res) => {
   try {
     const trainerId = req.user.userId;
+    const assignmentClauses =
+      req.user.role === "admin"
+        ? [{ trainerId }]
+        : await getTrainerAssignmentClauses(trainerId);
     const [
       targets,
       pendingSubmissions,
@@ -582,12 +589,7 @@ const getTrainerMarketingDashboard = async (req, res) => {
     ] = await Promise.all([
       MarketingTarget.find({
         isActive: { $ne: false },
-        $or: [
-          { trainerId },
-          ...(req.user.role === "admin"
-            ? []
-            : [{ assignmentScope: "all_trainers" }]),
-        ],
+        $or: assignmentClauses,
       })
         .populate(
           "marketingEmployeeId",
@@ -598,21 +600,11 @@ const getTrainerMarketingDashboard = async (req, res) => {
         .lean(),
       MarketingSubmission.countDocuments({
         reviewStatus: "pending",
-        $or: [
-          { trainerId },
-          ...(req.user.role === "admin"
-            ? []
-            : [{ assignmentScope: "all_trainers" }]),
-        ],
+        $or: assignmentClauses,
       }),
       MarketingTarget.distinct("marketingEmployeeId", {
         isActive: { $ne: false },
-        $or: [
-          { trainerId },
-          ...(req.user.role === "admin"
-            ? []
-            : [{ assignmentScope: "all_trainers" }]),
-        ],
+        $or: assignmentClauses,
       }),
       User.countDocuments({
         role: "marketing_employee",
@@ -641,12 +633,10 @@ const getMarketingSubmissions = async (req, res, trainerView = false) => {
   try {
     const filter = trainerView
       ? {
-          $or: [
-            { trainerId: req.user.userId },
-            ...(req.user.role === "admin"
-              ? []
-              : [{ assignmentScope: "all_trainers" }]),
-          ],
+          $or:
+            req.user.role === "admin"
+              ? [{ trainerId: req.user.userId }]
+              : await getTrainerAssignmentClauses(req.user.userId),
         }
       : { marketingEmployeeId: req.user.userId };
     if (req.query.targetId !== undefined) {
@@ -839,12 +829,10 @@ const reviewMarketingSubmission = async (req, res) => {
 
     const submission = await MarketingSubmission.findOne({
       _id: submissionId,
-      $or: [
-        { trainerId: req.user.userId },
-        ...(req.user.role === "admin"
-          ? []
-          : [{ assignmentScope: "all_trainers" }]),
-      ],
+      $or:
+        req.user.role === "admin"
+          ? [{ trainerId: req.user.userId }]
+          : await getTrainerAssignmentClauses(req.user.userId),
     });
     if (!submission) {
       return res.status(404).json({
@@ -893,10 +881,7 @@ const deleteMarketingSubmission = async (req, res) => {
 
     const submission = await MarketingSubmission.findOneAndDelete({
       _id: submissionId,
-      $or: [
-        { trainerId: req.user.userId },
-        { assignmentScope: "all_trainers" },
-      ],
+      $or: await getTrainerAssignmentClauses(req.user.userId),
     })
       .select("_id targetId marketingEmployeeId workDate channel activityCount reviewStatus")
       .lean();

@@ -9,6 +9,7 @@ const MarketingSubmission = require("../models/marketingSubmission.model");
 const getTrainerDashboard = async (req, res) => {
   try {
     const trainerId = req.user.userId;
+    const adminIds = await User.distinct("_id", { role: "admin" });
 
     const trainer = await User.findById(trainerId).select("-password");
 
@@ -59,11 +60,19 @@ const getTrainerDashboard = async (req, res) => {
         }),
         MarketingTarget.distinct("marketingEmployeeId", {
           isActive: { $ne: false },
-          $or: [{ trainerId }, { assignmentScope: "all_trainers" }],
+          $or: [
+            { trainerId },
+            { assignmentScope: "all_trainers" },
+            { trainerId: { $in: adminIds } },
+          ],
         }).then((employeeIds) => employeeIds.length),
         MarketingSubmission.countDocuments({
           reviewStatus: "pending",
-          $or: [{ trainerId }, { assignmentScope: "all_trainers" }],
+          $or: [
+            { trainerId },
+            { assignmentScope: "all_trainers" },
+            { trainerId: { $in: adminIds } },
+          ],
         }),
       ]);
 
