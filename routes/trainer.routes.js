@@ -36,6 +36,7 @@ const {
 const {
   getTrainerMeetingCoordinatorTasks,
   reviewMeetingCoordinatorTask,
+  deleteMeetingCoordinatorTask,
 } = require("../controllers/meetingCoordinator.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
@@ -77,6 +78,11 @@ router.patch(
   "/meeting-coordinator/tasks/:taskId/review",
   authorizeRoles("trainer"),
   reviewMeetingCoordinatorTask,
+);
+router.delete(
+  "/meeting-coordinator/tasks/:taskId",
+  authorizeRoles("trainer"),
+  deleteMeetingCoordinatorTask,
 );
 
 router.get("/marketing/dashboard", getTrainerMarketingDashboard);

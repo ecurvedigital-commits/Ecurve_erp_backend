@@ -188,3 +188,27 @@ returns tasks from all meeting coordinators. Optional filters: `month`,
 Success response (`200`) includes the updated task, `reviewedBy`, `reviewedAt`,
 and `reviewComment`. A task can be reviewed only once while its status is
 pending; repeated reviews return `409`.
+
+## Trainer deletes a task
+
+`DELETE /api/trainer/meeting-coordinator/tasks/:taskId` (trainer token). There
+is no request body. Trainers can delete a meeting task in any review status:
+`pending`, `approved`, or `rejected`. Deletion is permanent; deleting an
+approved task removes it from the coordinator's monthly productivity totals.
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Meeting coordinator task deleted successfully",
+  "data": {
+    "_id": "<task-id>",
+    "coordinatorId": "<coordinator-id>",
+    "taskDate": "2026-11-26",
+    "title": "Client project kickoff",
+    "status": "approved",
+    "reviewedBy": "<trainer-id>"
+  }
+}
+```

@@ -445,6 +445,39 @@ const reviewMeetingCoordinatorTask = async (req, res) => {
   }
 };
 
+const deleteMeetingCoordinatorTask = async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    if (!mongoose.isValidObjectId(taskId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid taskId is required",
+      });
+    }
+
+    const task = await MeetingCoordinatorTask.findByIdAndDelete(taskId)
+      .select("_id coordinatorId taskDate title status reviewedBy")
+      .lean();
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Meeting coordinator task not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Meeting coordinator task deleted successfully",
+      data: task,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   getMeetingCoordinatorDashboard,
   getMeetingCoordinatorTasks,
@@ -452,4 +485,5 @@ module.exports = {
   uploadMeetingCoordinatorTask,
   getTrainerMeetingCoordinatorTasks,
   reviewMeetingCoordinatorTask,
+  deleteMeetingCoordinatorTask,
 };
