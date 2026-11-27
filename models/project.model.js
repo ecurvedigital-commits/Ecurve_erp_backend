@@ -9,7 +9,7 @@ const projectSchema = new mongoose.Schema(
       required: true,
     },
     deadline: { type: String, required: true },
-    description: { type: String, required: true },
+    description: { type: String, trim: true, default: "" },
     attachment: { type: String, default: "" },
     status: {
       type: String,

@@ -3,6 +3,9 @@ const {
   getTrainerDashboard,
   getTrainerProfile,
   getTrainerProjects,
+  createTrainerProject,
+  createTrainerTask,
+  getTrainerProductivity,
   getEmployeesList,
   assignProjectToEmployees,
   getTrainerDailyTasks,
@@ -54,9 +57,12 @@ router.use(authMiddleware, authorizeRoles("trainer", "admin"));
 router.get("/dashboard", getTrainerDashboard);
 router.get("/profile", getTrainerProfile);
 router.get("/projects", getTrainerProjects);
+router.post("/projects", authorizeRoles("trainer"), createTrainerProject);
 router.get("/employees", getEmployeesList);
+router.get("/productivity", authorizeRoles("trainer"), getTrainerProductivity);
 router.post("/projects/:projectId/assign-employees", assignProjectToEmployees);
 router.get("/tasks", getTrainerDailyTasks);
+router.post("/tasks", authorizeRoles("trainer"), createTrainerTask);
 router.get(
   "/task-submissions",
   authorizeRoles("trainer"),

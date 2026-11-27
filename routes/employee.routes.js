@@ -33,7 +33,14 @@ router.get("/task-submissions", getEmployeeTaskSubmissions);
 router.post("/leaves/apply", upload.none(), applyLeave);
 router.get("/leaves", getMyLeaves);
 
-router.post("/tasks/upload", upload.single("image"), uploadTask);
+router.post(
+  "/tasks/upload",
+  upload.fields([
+    { name: "image", maxCount: 1 },
+    { name: "screenshot", maxCount: 1 },
+  ]),
+  uploadTask,
+);
 router.get("/tasks", getMyTasks);
 
 module.exports = router;

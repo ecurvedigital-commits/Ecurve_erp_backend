@@ -6,6 +6,157 @@ const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
 
+const isValidDateOnly = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const parsedDate = new Date(`${value}T00:00:00.000Z`);
+  return (
+    !Number.isNaN(parsedDate.getTime()) &&
+    parsedDate.toISOString().slice(0, 10) === value
+  );
+};
+
+const createTrainerProject = async (req, res) => {
+  try {
+    const { projectName, deadline, description = "" } = req.body;
+
+    if (
+      typeof projectName !== "string" ||
+      !projectName.trim() ||
+      !isValidDateOnly(deadline) ||
+      typeof description !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "projectName, a valid deadline (YYYY-MM-DD), and an optional description are required",
+      });
+    }
+
+    const project = await Project.create({
+      projectName: projectName.trim(),
+      deadline,
+      description: description.trim(),
+      trainerId: req.user.userId,
+      assignedBy: req.user.userId,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Project created successfully",
+      project,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const createTrainerTask = async (req, res) => {
+  try {
+    const {
+      projectId,
+      employeeId,
+      title,
+      description,
+      frequency,
+      dueDate,
+    } = req.body;
+
+    if (
+      !mongoose.isValidObjectId(projectId) ||
+      !mongoose.isValidObjectId(employeeId) ||
+      typeof title !== "string" ||
+      !title.trim() ||
+      typeof description !== "string" ||
+      !description.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Valid projectId, employeeId, title, and description are required",
+      });
+    }
+
+    const normalizedFrequency =
+      typeof frequency === "string" ? frequency.toLowerCase() : "daily";
+    if (!["daily", "weekly"].includes(normalizedFrequency)) {
+      return res.status(400).json({
+        success: false,
+        message: "frequency must be daily or weekly",
+      });
+    }
+
+    if (dueDate !== undefined && !isValidDateOnly(dueDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "dueDate must be a valid YYYY-MM-DD date",
+      });
+    }
+
+    const [project, employee] = await Promise.all([
+      Project.findOne({ _id: projectId, trainerId: req.user.userId }),
+      User.findOne({
+        _id: employeeId,
+        role: "employee",
+        isActive: { $ne: false },
+      }),
+    ]);
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found or not created by you",
+      });
+    }
+
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        message: "Active employee not found",
+      });
+    }
+
+    const taskDueDate = dueDate || project.deadline;
+    if (
+      isValidDateOnly(project.deadline) &&
+      taskDueDate > project.deadline
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Task dueDate cannot be after the project deadline",
+      });
+    }
+
+    const task = await Task.create({
+      projectId: project._id,
+      projectName: project.projectName,
+      trainerId: req.user.userId,
+      employeeId: employee._id,
+      assignedBy: req.user.userId,
+      title: title.trim(),
+      description: description.trim(),
+      frequency: normalizedFrequency,
+      dueDate: taskDueDate,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: `${normalizedFrequency} task assigned successfully`,
+      task,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getTrainerDashboard = async (req, res) => {
   try {
     const trainerId = req.user.userId;
@@ -24,6 +175,7 @@ const getTrainerDashboard = async (req, res) => {
       marketingEmployeesCount,
       assignedMarketingEmployeesCount,
       pendingMarketingSubmissionsCount,
+      pendingTaskSubmissionsCount,
     ] = await Promise.all([
         Project.countDocuments({ trainerId }),
         Task.countDocuments({ trainerId }),
@@ -74,6 +226,12 @@ const getTrainerDashboard = async (req, res) => {
             { trainerId: { $in: adminIds } },
           ],
         }),
+        Task.countDocuments({
+          trainerId,
+          submissions: {
+            $elemMatch: { reviewStatus: "Pending" },
+          },
+        }),
       ]);
 
     res.status(200).json({
@@ -88,6 +246,7 @@ const getTrainerDashboard = async (req, res) => {
         totalMarketingEmployees: marketingEmployeesCount,
         assignedMarketingEmployees: assignedMarketingEmployeesCount,
         pendingMarketingSubmissions: pendingMarketingSubmissionsCount,
+        pendingTaskSubmissions: pendingTaskSubmissionsCount,
       },
       recentProjects,
       recentTasks,
@@ -143,6 +302,91 @@ const getTrainerProjects = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getTrainerProductivity = async (req, res) => {
+  try {
+    const tasks = await Task.find({
+      trainerId: req.user.userId,
+      employeeId: { $ne: null },
+    })
+      .select("employeeId submissions")
+      .populate("employeeId", "name email designation department profilePhoto")
+      .lean();
+
+    const productivityByEmployee = new Map();
+    for (const task of tasks) {
+      if (!task.employeeId) {
+        continue;
+      }
+
+      const employeeId = task.employeeId._id.toString();
+      let productivity = productivityByEmployee.get(employeeId);
+      if (!productivity) {
+        productivity = {
+          employee: task.employeeId,
+          totalTasks: 0,
+          approvedTasks: 0,
+          pendingTasks: 0,
+          rejectedTasks: 0,
+          awaitingSubmissionTasks: 0,
+        };
+        productivityByEmployee.set(employeeId, productivity);
+      }
+
+      productivity.totalTasks += 1;
+      const employeeSubmissions = task.submissions.filter(
+        (submission) =>
+          submission.employeeId &&
+          submission.employeeId.toString() === employeeId,
+      );
+      const latestSubmission = employeeSubmissions.reduce(
+        (latest, submission) =>
+          !latest ||
+          new Date(submission.submittedAt) > new Date(latest.submittedAt)
+            ? submission
+            : latest,
+        null,
+      );
+      if (!latestSubmission) {
+        productivity.awaitingSubmissionTasks += 1;
+      } else if (latestSubmission.reviewStatus === "Accepted") {
+        productivity.approvedTasks += 1;
+      } else if (latestSubmission.reviewStatus === "Pending") {
+        productivity.pendingTasks += 1;
+      } else if (latestSubmission.reviewStatus === "Rejected") {
+        productivity.rejectedTasks += 1;
+      }
+    }
+
+    const employees = [...productivityByEmployee.values()]
+      .map((productivity) => ({
+        ...productivity,
+        productivity:
+          productivity.totalTasks === 0
+            ? 0
+            : Math.round(
+                (productivity.approvedTasks / productivity.totalTasks) * 100,
+              ),
+      }))
+      .sort(
+        (first, second) =>
+          first.productivity - second.productivity ||
+          first.employee.name.localeCompare(second.employee.name),
+      );
+
+    return res.status(200).json({
+      success: true,
+      formula: "approvedTasks / totalTasks * 100",
+      totalEmployees: employees.length,
+      employees,
+    });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -218,8 +462,23 @@ const assignProjectToEmployees = async (req, res) => {
 const getTrainerDailyTasks = async (req, res) => {
   try {
     const trainerId = req.user.userId;
+    const filter = { trainerId };
+    if (req.query.frequency !== undefined) {
+      const frequency =
+        typeof req.query.frequency === "string"
+          ? req.query.frequency.toLowerCase()
+          : "";
+      if (!["daily", "weekly"].includes(frequency)) {
+        return res.status(400).json({
+          success: false,
+          message: "frequency must be daily or weekly",
+        });
+      }
+      filter.frequency = frequency;
+    }
 
-    const tasks = await Task.find({ trainerId })
+    const tasks = await Task.find(filter)
+      .populate("projectId", "projectName deadline")
       .populate("activeClientId", "clientName projectName")
       .populate("employeeId", "name email designation department profilePhoto")
       .populate("submissions.employeeId", "name email")
@@ -254,7 +513,7 @@ const getTrainerTaskSubmissions = async (req, res) => {
         task.submissions.map((submission) => ({
           submissionId: submission._id,
           taskId: task._id,
-          title: task.title,
+          title: submission.title || task.title,
           projectName: task.projectName,
           activeClient: task.activeClientId,
           employee: submission.employeeId,
@@ -337,6 +596,12 @@ const reviewTaskSubmission = async (req, res) => {
         message: "Submission not found",
       });
     }
+    if (submission.reviewStatus !== "Pending") {
+      return res.status(409).json({
+        success: false,
+        message: "Only pending submissions can be reviewed",
+      });
+    }
 
     submission.reviewStatus = reviewStatuses[normalizedStatus];
     submission.reviewedAt = new Date();
@@ -344,6 +609,8 @@ const reviewTaskSubmission = async (req, res) => {
     submission.reviewComment = comment ? comment.trim() : "";
     if (submission.reviewStatus === "Accepted") {
       task.status = "Completed";
+    } else {
+      task.status = "Rejected";
     }
     await task.save();
 
@@ -478,6 +745,9 @@ module.exports = {
   getTrainerDashboard,
   getTrainerProfile,
   getTrainerProjects,
+  createTrainerProject,
+  createTrainerTask,
+  getTrainerProductivity,
   getEmployeesList,
   assignProjectToEmployees,
   getTrainerDailyTasks,

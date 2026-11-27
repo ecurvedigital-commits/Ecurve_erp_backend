@@ -54,7 +54,6 @@ const getEmployeeTaskSubmissions = async (req, res) => {
         message: "date must be a valid YYYY-MM-DD date",
       });
     }
-
     const startDate = new Date(`${submissionDate}T00:00:00+05:30`);
     const endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000);
     const tasks = await Task.find({
@@ -90,7 +89,7 @@ const getEmployeeTaskSubmissions = async (req, res) => {
         submissions.push({
           submissionId: submission._id,
           taskId: task._id,
-          title: task.title,
+          title: submission.title || task.title,
           projectName: task.projectName,
           activeClient: task.activeClientId,
           trainer: task.trainerId,
@@ -190,12 +189,72 @@ const loginEmployee = async (req, res) => {
 
 const getEmployeeDashboard = async (req, res) => {
   try {
-    const employee = await User.findById(req.user.userId).select("-password");
+    const today = getIndiaDate();
+    const startOfToday = new Date(`${today}T00:00:00+05:30`);
+    const startOfTomorrow = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
+    const employeeId = req.user.userId;
+    const [employee, tasks] = await Promise.all([
+      User.findById(employeeId).select("-password"),
+      Task.find({ employeeId, trainerId: { $ne: null } })
+        .populate("projectId", "projectName deadline")
+        .populate("trainerId", "name email")
+        .populate("submissions.reviewedBy", "name email")
+        .sort({ createdAt: -1 }),
+    ]);
+
+    const tasksAssignedToday = tasks.filter(
+      (task) =>
+        task.createdAt >= startOfToday && task.createdAt < startOfTomorrow,
+    ).length;
+    const reviewCounts = {
+      approvedTasks: 0,
+      pendingTasks: 0,
+      rejectedTasks: 0,
+      awaitingSubmissionTasks: 0,
+    };
+    for (const task of tasks) {
+      const latestSubmission = task.submissions
+        .filter(
+          (submission) =>
+            submission.employeeId.toString() === employeeId,
+        )
+        .reduce(
+          (latest, submission) =>
+            !latest ||
+            new Date(submission.submittedAt) > new Date(latest.submittedAt)
+              ? submission
+              : latest,
+          null,
+        );
+      if (!latestSubmission) {
+        reviewCounts.awaitingSubmissionTasks += 1;
+      } else if (latestSubmission.reviewStatus === "Accepted") {
+        reviewCounts.approvedTasks += 1;
+      } else if (latestSubmission.reviewStatus === "Pending") {
+        reviewCounts.pendingTasks += 1;
+      } else if (latestSubmission.reviewStatus === "Rejected") {
+        reviewCounts.rejectedTasks += 1;
+      }
+    }
 
     res.status(200).json({
       success: true,
       profile: employee,
       message: "Welcome to Employee dashboard",
+      stats: {
+        tasksAssignedToday,
+        totalAssignedTasks: tasks.length,
+        ...reviewCounts,
+        productivity:
+          tasks.length === 0
+            ? 0
+            : Math.round(
+                (reviewCounts.approvedTasks / tasks.length) * 100,
+              ),
+      },
+      tasks,
+      dailyTasks: tasks.filter((task) => task.frequency === "daily"),
+      weeklyTasks: tasks.filter((task) => task.frequency === "weekly"),
     });
   } catch (error) {
     res.status(500).json({
@@ -446,7 +505,7 @@ const getMyLeaves = async (req, res) => {
 
 const uploadTask = async (req, res) => {
   try {
-    const { taskId, description } = req.body;
+    const { taskId, title, description } = req.body;
 
     if (
       !mongoose.isValidObjectId(taskId) ||
@@ -472,16 +531,47 @@ const uploadTask = async (req, res) => {
       });
     }
 
+    const hasPendingSubmission = task.submissions.some(
+      (submission) =>
+        submission.employeeId.toString() === req.user.userId &&
+        submission.reviewStatus === "Pending",
+    );
+    if (hasPendingSubmission) {
+      return res.status(409).json({
+        success: false,
+        message: "This task already has a submission awaiting trainer review",
+      });
+    }
+    if (task.status === "Completed") {
+      return res.status(409).json({
+        success: false,
+        message: "This task has already been approved",
+      });
+    }
+
     let imageUrl = "";
-    if (req.file) {
-      imageUrl = await uploadToCloudinary(req.file.buffer);
+    const uploadedFile =
+      req.file ||
+      (req.files &&
+        ((req.files.screenshot && req.files.screenshot[0]) ||
+          (req.files.image && req.files.image[0])));
+    if (uploadedFile) {
+      imageUrl = await uploadToCloudinary(
+        uploadedFile.buffer,
+        "employee_task_submissions",
+      );
     }
 
     task.submissions.push({
       employeeId: req.user.userId,
+      title:
+        typeof title === "string" && title.trim()
+          ? title.trim()
+          : task.title,
       description: description.trim(),
       imageUrl,
     });
+    task.status = "Under Review";
     await task.save();
 
     const updatedTask = await Task.findById(task._id)
@@ -492,7 +582,7 @@ const uploadTask = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: "Daily work submitted for the assigned task",
+      message: "Work submitted for trainer approval",
       task: updatedTask,
       submission: updatedTask.submissions[updatedTask.submissions.length - 1],
     });
@@ -506,11 +596,27 @@ const uploadTask = async (req, res) => {
 
 const getMyTasks = async (req, res) => {
   try {
-    const tasks = await Task.find({
+    const filter = {
       employeeId: req.user.userId,
       trainerId: { $ne: null },
-    })
+    };
+    if (req.query.frequency !== undefined) {
+      const frequency =
+        typeof req.query.frequency === "string"
+          ? req.query.frequency.toLowerCase()
+          : "";
+      if (!["daily", "weekly"].includes(frequency)) {
+        return res.status(400).json({
+          success: false,
+          message: "frequency must be daily or weekly",
+        });
+      }
+      filter.frequency = frequency;
+    }
+
+    const tasks = await Task.find(filter)
       .populate("activeClientId", "clientName projectName monthYear")
+      .populate("projectId", "projectName deadline")
       .populate("trainerId", "name email designation profilePhoto")
       .populate("assignedBy", "name email role")
       .populate("submissions.employeeId", "name email")

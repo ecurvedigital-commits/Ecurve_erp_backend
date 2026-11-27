@@ -24,6 +24,11 @@ const workSubmissionSchema = new mongoose.Schema({
     enum: ["Pending", "Accepted", "Rejected"],
     default: "Pending",
   },
+  title: {
+    type: String,
+    trim: true,
+    default: "",
+  },
   reviewedAt: {
     type: Date,
     default: null,
@@ -42,6 +47,11 @@ const workSubmissionSchema = new mongoose.Schema({
 
 const taskSchema = new mongoose.Schema(
   {
+    projectId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Project",
+      default: null,
+    },
     projectName: {
       type: String,
       required: true,
@@ -70,6 +80,11 @@ const taskSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    frequency: {
+      type: String,
+      enum: ["daily", "weekly"],
+      default: "daily",
     },
     category: {
       type: String,

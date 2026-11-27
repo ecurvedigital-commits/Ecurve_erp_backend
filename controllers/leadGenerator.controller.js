@@ -125,7 +125,7 @@ const getLeadGeneratorDashboard = async (req, res) => {
         taskDate: { $gte: start, $lt: endExclusive },
       })
         .populate("reviewedBy", "name email role")
-        .sort({ taskDate: -1, createdAt: -1 })
+        .sort({ taskDate: 1, createdAt: 1 })
         .lean(),
       LeadGeneratorTask.distinct("taskDate", {
         leadGeneratorId: req.user.userId,
@@ -159,14 +159,18 @@ const getLeadGeneratorDashboard = async (req, res) => {
         .length,
       rejectedLeads: monthTasks.filter((task) => task.status === "rejected")
         .length,
+      approvedDays: monthApprovedDates.size,
     };
+    const dailyRateByDate = new Map();
+    for (const task of monthTasks) {
+      if (!dailyRateByDate.has(task.taskDate)) {
+        dailyRateByDate.set(task.taskDate, Number(task.rateAtSubmission || 0));
+      }
+    }
     const monthlyIncentive = Number(
-      monthTasks
+      [...monthApprovedDates]
         .reduce(
-          (total, task) =>
-            task.status === "approved"
-              ? total + Number(task.incentiveAmount || 0)
-              : total,
+          (total, date) => total + (dailyRateByDate.get(date) || 0),
           0,
         )
         .toFixed(2),
@@ -183,10 +187,13 @@ const getLeadGeneratorDashboard = async (req, res) => {
       rateSetBy: rate ? rate.adminId : null,
       perLeadRate: rate ? rate.perLeadRate : null,
       earnings: {
+        dailyAmount: rate ? rate.perLeadRate : null,
         perLeadAmount: rate ? rate.perLeadRate : null,
+        approvedDays: monthly.approvedDays,
         approvedLeads: monthly.approvedLeads,
         pendingLeads: monthly.pendingLeads,
         rejectedLeads: monthly.rejectedLeads,
+        approvedDayEarnings: monthlyIncentive,
         approvedLeadEarnings: monthlyIncentive,
       },
       salary: {
@@ -209,7 +216,14 @@ const getLeadGeneratorDashboard = async (req, res) => {
         monthMissedDays: monthlyScore.missedDays,
       },
       monthly,
-      recentLeads: monthTasks.slice(0, 10),
+      recentLeads: [...monthTasks]
+        .sort(
+          (first, second) =>
+            second.taskDate.localeCompare(first.taskDate) ||
+            new Date(second.createdAt).getTime() -
+              new Date(first.createdAt).getTime(),
+        )
+        .slice(0, 10),
     });
   } catch (error) {
     return res.status(500).json({
@@ -321,10 +335,18 @@ const submitLeadGeneratorTask = async (req, res) => {
     if (!rate) {
       return res.status(409).json({
         success: false,
-        message: "Admin must set your per-lead rate before you can submit leads",
+        message:
+          "Admin must set your fixed daily amount before you can submit leads",
       });
     }
 
+    const firstLeadForDate = await LeadGeneratorTask.findOne({
+      leadGeneratorId: req.user.userId,
+      taskDate,
+    })
+      .sort({ createdAt: 1 })
+      .select("rateAtSubmission")
+      .lean();
     const screenshotUrl = await uploadToCloudinary(
       req.file.buffer,
       "lead_generator_submissions",
@@ -335,7 +357,9 @@ const submitLeadGeneratorTask = async (req, res) => {
       title: title.trim(),
       description: description.trim(),
       screenshotUrl,
-      rateAtSubmission: rate.perLeadRate,
+      rateAtSubmission: firstLeadForDate
+        ? firstLeadForDate.rateAtSubmission
+        : rate.perLeadRate,
     });
 
     return res.status(201).json({
@@ -380,6 +404,7 @@ const getAdminLeadGenerators = async (req, res) => {
         return {
           ...user,
           rateSetBy: rate ? rate.adminId : null,
+          dailyAmount: rate ? rate.perLeadRate : null,
           perLeadRate: rate ? rate.perLeadRate : null,
         };
       }),
@@ -451,6 +476,7 @@ const setAdminLeadGeneratorRate = async (req, res) => {
       data: {
         leadGenerator: user,
         admin: rate.adminId,
+        dailyAmount: rate.perLeadRate,
         perLeadRate: rate.perLeadRate,
         updatedAt: rate.updatedAt,
       },
@@ -545,7 +571,7 @@ const reviewLeadGeneratorTask = async (req, res) => {
     }
 
     const currentTask = await LeadGeneratorTask.findById(taskId)
-      .select("status rateAtSubmission")
+      .select("status leadGeneratorId taskDate rateAtSubmission")
       .lean();
     if (!currentTask) {
       return res.status(404).json({
@@ -560,6 +586,26 @@ const reviewLeadGeneratorTask = async (req, res) => {
       });
     }
 
+    const [firstLeadForDate, existingApprovedLead] = await Promise.all([
+      LeadGeneratorTask.findOne({
+        leadGeneratorId: currentTask.leadGeneratorId,
+        taskDate: currentTask.taskDate,
+      })
+        .sort({ createdAt: 1 })
+        .select("rateAtSubmission")
+        .lean(),
+      normalizedStatus === "approved"
+        ? LeadGeneratorTask.exists({
+            leadGeneratorId: currentTask.leadGeneratorId,
+            taskDate: currentTask.taskDate,
+            status: "approved",
+          })
+        : Promise.resolve(false),
+    ]);
+    const dailyRate = firstLeadForDate
+      ? firstLeadForDate.rateAtSubmission
+      : currentTask.rateAtSubmission;
+
     const task = await LeadGeneratorTask.findOneAndUpdate(
       {
         _id: taskId,
@@ -569,8 +615,8 @@ const reviewLeadGeneratorTask = async (req, res) => {
         $set: {
           status: normalizedStatus,
           incentiveAmount:
-            normalizedStatus === "approved"
-              ? currentTask.rateAtSubmission
+            normalizedStatus === "approved" && !existingApprovedLead
+              ? dailyRate
               : 0,
           reviewedBy: req.user.userId,
           reviewedAt: new Date(),

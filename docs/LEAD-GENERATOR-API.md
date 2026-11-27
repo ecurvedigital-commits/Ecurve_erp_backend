@@ -82,7 +82,7 @@ below.
 }
 ```
 
-## Admin sets the per-lead earning
+## Admin sets the fixed daily earning amount
 
 `GET /api/admin/lead-generators` returns active Lead Generator accounts with
 their current Admin-set rate, if one exists.
@@ -104,6 +104,7 @@ Response (`200`):
         "name": "Admin",
         "email": "admin@example.com"
       },
+      "dailyAmount": 1000,
       "perLeadRate": 1000
     }
   ]
@@ -119,8 +120,11 @@ Response (`200`):
 ```
 
 Only Admin can set or change the rate. It must be a positive amount with up to
-two decimal places. Each lead submission snapshots the Admin-set rate active
-when the lead was submitted, so later rate changes affect new submissions.
+two decimal places. Although the request field remains `perLeadRate` for API
+compatibility, it is treated as a fixed daily amount: one or more leads
+submitted on the same date use the rate from that date's first submission.
+Later rate changes affect a new date, not additional leads submitted on the
+same date.
 
 Response (`200`):
 
@@ -139,6 +143,7 @@ Response (`200`):
       "name": "Admin",
       "email": "admin@example.com"
     },
+    "dailyAmount": 1000,
     "perLeadRate": 1000,
     "updatedAt": "2026-11-26T10:00:00.000Z"
   }
@@ -158,7 +163,7 @@ Response (`200`):
 
 Response (`201`) includes the created lead task with `status: "pending"`,
 `rateAtSubmission`, and the Cloudinary `screenshotUrl`. Admin must set the
-per-lead rate before submissions are accepted. The task then appears in the
+fixed daily amount before submissions are accepted. The task then appears in the
 Trainer review queue.
 
 ```json
@@ -185,7 +190,7 @@ Lead Generator's submissions. Both query parameters are optional.
 ## Lead Generator dashboard
 
 `GET /api/lead-generator/dashboard?month=2026-11` returns the employee profile,
-Admin-set per-lead rate, monthly lead status counts, recent submissions,
+Admin-set daily amount, monthly lead status counts, recent submissions,
 salary and productivity. `month` is optional and defaults to the current
 India-time month.
 
@@ -223,16 +228,19 @@ Example response shape:
   },
   "perLeadRate": 1000,
   "earnings": {
+    "dailyAmount": 1000,
     "perLeadAmount": 1000,
+    "approvedDays": 1,
     "approvedLeads": 2,
     "pendingLeads": 3,
     "rejectedLeads": 1,
-    "approvedLeadEarnings": 2000
+    "approvedDayEarnings": 1000,
+    "approvedLeadEarnings": 1000
   },
   "salary": {
     "monthlyBaseSalary": 30000,
-    "monthlyIncentive": 2000,
-    "estimatedMonthlyTotal": 32000,
+    "monthlyIncentive": 1000,
+    "estimatedMonthlyTotal": 31000,
     "updatedAt": "2026-11-20T08:30:00.000Z"
   },
   "productivity": {
@@ -248,7 +256,8 @@ Example response shape:
     "totalLeads": 6,
     "approvedLeads": 2,
     "pendingLeads": 3,
-    "rejectedLeads": 1
+    "rejectedLeads": 1,
+    "approvedDays": 1
   },
   "recentLeads": []
 }
@@ -260,10 +269,17 @@ subtracts `1`. Pending/rejected leads do not count, and the current day is not
 deducted until it is complete. Multiple approved leads on one day count as one
 productive day.
 
-Approved-lead earnings are calculated as the sum of each approved lead's
-`rateAtSubmission`; pending and rejected leads earn nothing. If an Admin-set
-monthly base salary also exists, it is shown separately and included in
-`estimatedMonthlyTotal`. The Admin can set/update the base salary using
+Daily lead earnings are calculated once for each date with at least one
+approved lead, using that date's fixed rate. Approving additional leads on the
+same date does not increase that day's earning. Dates with no approved leads
+(including dates with no uploaded leads) earn `0`; pending and rejected leads
+do not qualify. `earnings.dailyAmount` is the configured daily amount,
+`earnings.approvedDays` is the number of qualifying dates, and
+`earnings.approvedDayEarnings` is the monthly daily-rate total.
+`earnings.perLeadAmount` and `earnings.approvedLeadEarnings` remain in the
+response for compatibility; the latter now contains the daily-rate total.
+If an Admin-set monthly base salary also exists, it is shown separately and
+included in `estimatedMonthlyTotal`. The Admin can set/update the base salary using
 `PUT /api/admin/adjust-salary/:userId` with `{"salary": 30000}`.
 
 ## Trainer reviews submitted leads
@@ -307,18 +323,20 @@ Example response:
 }
 ```
 
-`status` must be `approved` or `rejected`; `comment` is optional. Approval
-records the submission's snapshotted per-lead rate as its incentive and makes
-that date count toward productivity. Rejected leads have no incentive. A lead
-can be reviewed only once.
+`status` must be `approved` or `rejected`; `comment` is optional. The first
+approved lead for a date carries that date's fixed daily amount in
+`incentiveAmount`; additional approved leads on that date have
+`incentiveAmount: 0`. Rejected leads have no incentive. A lead can be reviewed
+only once.
 
 Successful response (`200`) returns the updated lead in `data`, including its
 final `status`, `incentiveAmount`, `reviewedBy`, `reviewedAt`, and
 `reviewComment`.
 
-An approval sets `incentiveAmount` to the snapshotted rate; rejection sets it
-to `0`. The Lead Generator dashboard then reflects updated approved, pending,
-and rejected counts and approved-lead earnings.
+An approval sets `incentiveAmount` to the fixed daily amount if no other lead
+for that date has been approved; otherwise it sets it to `0`. Rejection sets
+it to `0`. The Lead Generator dashboard calculates earnings once per approved
+date, independently of how many leads were approved that day.
 
 ## Trainer deletes a lead submission
 
