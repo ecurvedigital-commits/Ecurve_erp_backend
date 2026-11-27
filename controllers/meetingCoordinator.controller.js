@@ -411,6 +411,161 @@ const updateApprovedLeadMeetingStatus = async (req, res) => {
   }
 };
 
+const replaceApprovedLeadMeetingScreenshot = async (req, res) => {
+  try {
+    const { leadId } = req.params;
+    if (!mongoose.isValidObjectId(leadId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid leadId is required",
+      });
+    }
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "A screenshot file is required",
+      });
+    }
+
+    const existingLead = await LeadGeneratorTask.findById(leadId)
+      .select("status meetingStatus")
+      .lean();
+    if (!existingLead) {
+      return res.status(404).json({
+        success: false,
+        message: "Lead Generator submission not found",
+      });
+    }
+    if (existingLead.status !== "approved") {
+      return res.status(409).json({
+        success: false,
+        message: "Only Trainer-approved leads can be updated",
+      });
+    }
+    if (!existingLead.meetingStatus) {
+      return res.status(409).json({
+        success: false,
+        message: "Set a meeting status before uploading its screenshot",
+      });
+    }
+
+    const screenshotUrl = await uploadToCloudinary(
+      req.file.buffer,
+      "lead_generator_meeting_updates",
+    );
+    const lead = await LeadGeneratorTask.findOneAndUpdate(
+      {
+        _id: leadId,
+        status: "approved",
+        meetingStatus: existingLead.meetingStatus,
+      },
+      {
+        $set: {
+          meetingStatusScreenshotUrl: screenshotUrl,
+          meetingStatusUpdatedBy: req.user.userId,
+          meetingStatusUpdatedAt: new Date(),
+        },
+      },
+      { new: true, runValidators: true },
+    )
+      .populate("leadGeneratorId", "name email phone")
+      .populate("meetingStatusUpdatedBy", "name email role")
+      .lean();
+
+    if (!lead) {
+      return res.status(409).json({
+        success: false,
+        message: "Meeting status changed; refresh the lead and try again",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Meeting status screenshot replaced successfully",
+      data: lead,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const removeApprovedLeadMeetingScreenshot = async (req, res) => {
+  try {
+    const { leadId } = req.params;
+    if (!mongoose.isValidObjectId(leadId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid leadId is required",
+      });
+    }
+
+    const existingLead = await LeadGeneratorTask.findById(leadId)
+      .select("status meetingStatusScreenshotUrl")
+      .lean();
+    if (!existingLead) {
+      return res.status(404).json({
+        success: false,
+        message: "Lead Generator submission not found",
+      });
+    }
+    if (existingLead.status !== "approved") {
+      return res.status(409).json({
+        success: false,
+        message: "Only Trainer-approved leads can be updated",
+      });
+    }
+    if (!existingLead.meetingStatusScreenshotUrl) {
+      return res.status(404).json({
+        success: false,
+        message: "Meeting status screenshot not found",
+      });
+    }
+
+    const lead = await LeadGeneratorTask.findOneAndUpdate(
+      {
+        _id: leadId,
+        status: "approved",
+        meetingStatusScreenshotUrl: existingLead.meetingStatusScreenshotUrl,
+      },
+      {
+        $set: {
+          meetingStatusScreenshotUrl: null,
+          meetingStatusUpdatedBy: req.user.userId,
+          meetingStatusUpdatedAt: new Date(),
+        },
+      },
+      { new: true, runValidators: true },
+    )
+      .populate("leadGeneratorId", "name email phone")
+      .populate("meetingStatusUpdatedBy", "name email role")
+      .lean();
+
+    if (!lead) {
+      return res.status(409).json({
+        success: false,
+        message: "Meeting status screenshot changed; refresh the lead and try again",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Meeting status screenshot removed successfully",
+      data: {
+        ...lead,
+        meetingStatusScreenshotUrl: null,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const uploadMeetingCoordinatorTask = async (req, res) => {
   try {
     const { taskDate, title, description } = req.body || {};
@@ -624,6 +779,8 @@ module.exports = {
   getMeetingCoordinatorTaskSummary,
   getApprovedLeadGeneratorLeads,
   updateApprovedLeadMeetingStatus,
+  replaceApprovedLeadMeetingScreenshot,
+  removeApprovedLeadMeetingScreenshot,
   uploadMeetingCoordinatorTask,
   getTrainerMeetingCoordinatorTasks,
   reviewMeetingCoordinatorTask,

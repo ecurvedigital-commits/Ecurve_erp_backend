@@ -8,6 +8,8 @@ const {
   getMeetingCoordinatorTaskSummary,
   getApprovedLeadGeneratorLeads,
   updateApprovedLeadMeetingStatus,
+  replaceApprovedLeadMeetingScreenshot,
+  removeApprovedLeadMeetingScreenshot,
   uploadMeetingCoordinatorTask,
 } = require("../controllers/meetingCoordinator.controller");
 const { upload } = require("../config/cloudinary");
@@ -31,6 +33,15 @@ router.patch(
   "/approved-leads/:leadId/meeting-status",
   upload.single("screenshot"),
   updateApprovedLeadMeetingStatus,
+);
+router.put(
+  "/approved-leads/:leadId/meeting-screenshot",
+  upload.single("screenshot"),
+  replaceApprovedLeadMeetingScreenshot,
+);
+router.delete(
+  "/approved-leads/:leadId/meeting-screenshot",
+  removeApprovedLeadMeetingScreenshot,
 );
 router.get("/tasks", getMeetingCoordinatorTasks);
 router.post(

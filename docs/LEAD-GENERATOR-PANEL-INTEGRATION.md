@@ -249,6 +249,10 @@ Coordinators at `GET /api/meeting-coordinator/approved-leads`. They can set
 `in_discussion`, `rejected`, or `successful` using
 `PATCH /api/meeting-coordinator/approved-leads/:leadId/meeting-status`. Both
 the meeting-status screenshot and current status are visible to the Trainer.
+To fix a wrong screenshot without changing status, replace it using
+`PUT /api/meeting-coordinator/approved-leads/:leadId/meeting-screenshot`
+(`multipart/form-data`, required `screenshot` field), or remove it using
+`DELETE /api/meeting-coordinator/approved-leads/:leadId/meeting-screenshot`.
 See [MEETING-COORDINATOR-API.md](./MEETING-COORDINATOR-API.md) for request and
 response examples.
 

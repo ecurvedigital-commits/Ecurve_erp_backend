@@ -254,6 +254,63 @@ Success response (`200`):
 Only Trainer-approved Lead Generator submissions can be updated. All active
 Meeting Coordinators can view and update these leads.
 
+### Replace a meeting-status screenshot
+
+`PUT /api/meeting-coordinator/approved-leads/:leadId/meeting-screenshot`
+(`multipart/form-data`):
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `screenshot` | Yes | Replacement screenshot file |
+
+This replaces the screenshot without changing the current `meetingStatus`.
+A meeting status must already be set.
+
+Success response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Meeting status screenshot replaced successfully",
+  "data": {
+    "_id": "<lead-task-id>",
+    "status": "approved",
+    "meetingStatus": "in_discussion",
+    "meetingStatusScreenshotUrl": "<replacement-screenshot-url>",
+    "meetingStatusUpdatedBy": {
+      "_id": "<coordinator-id>",
+      "name": "Meeting Coordinator",
+      "email": "coordinator@example.com",
+      "role": "meeting_coordinator"
+    },
+    "meetingStatusUpdatedAt": "2026-11-27T10:30:00.000Z"
+  }
+}
+```
+
+### Remove a meeting-status screenshot
+
+`DELETE /api/meeting-coordinator/approved-leads/:leadId/meeting-screenshot`
+
+No request body is required. This clears the screenshot from the lead record
+without changing its meeting status.
+
+Success response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Meeting status screenshot removed successfully",
+  "data": {
+    "_id": "<lead-task-id>",
+    "status": "approved",
+    "meetingStatus": "in_discussion",
+    "meetingStatusScreenshotUrl": null,
+    "meetingStatusUpdatedAt": "2026-11-27T10:35:00.000Z"
+  }
+}
+```
+
 ## Trainer review queue
 
 `GET /api/trainer/meeting-coordinator/tasks?month=2026-11&status=pending`
