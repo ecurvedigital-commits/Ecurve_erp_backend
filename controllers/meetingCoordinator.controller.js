@@ -5,7 +5,12 @@ const Salary = require("../models/salary");
 const User = require("../models/user.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
-const leadMeetingStatuses = ["in_discussion", "rejected", "successful"];
+const leadMeetingStatuses = [
+  "in_discussion",
+  "rejected",
+  "successful",
+];
+const leadMeetingStatusFilters = ["pending", ...leadMeetingStatuses];
 
 const getCurrentIndiaMonth = () => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -291,14 +296,22 @@ const getApprovedLeadGeneratorLeads = async (req, res) => {
     }
     if (req.query.meetingStatus !== undefined) {
       const meetingStatus = String(req.query.meetingStatus).toLowerCase();
-      if (!leadMeetingStatuses.includes(meetingStatus)) {
+      if (!leadMeetingStatusFilters.includes(meetingStatus)) {
         return res.status(400).json({
           success: false,
           message:
-            "meetingStatus must be in_discussion, rejected, or successful",
+            "meetingStatus must be pending, in_discussion, rejected, or successful",
         });
       }
-      filter.meetingStatus = meetingStatus;
+      if (meetingStatus === "pending") {
+        filter.$or = [
+          { meetingStatus: "pending" },
+          { meetingStatus: null },
+          { meetingStatus: { $exists: false } },
+        ];
+      } else {
+        filter.meetingStatus = meetingStatus;
+      }
     }
 
     const leads = await LeadGeneratorTask.find(filter)
@@ -313,7 +326,7 @@ const getApprovedLeadGeneratorLeads = async (req, res) => {
       total: leads.length,
       leads: leads.map((lead) => ({
         ...lead,
-        meetingStatus: lead.meetingStatus || null,
+        meetingStatus: lead.meetingStatus || "pending",
         meetingStatusScreenshotUrl: lead.meetingStatusScreenshotUrl || null,
         meetingStatusUpdatedAt: lead.meetingStatusUpdatedAt || null,
         meetingStatusUpdatedBy: lead.meetingStatusUpdatedBy || null,

@@ -59,7 +59,7 @@ const leadGeneratorTaskSchema = new mongoose.Schema(
     },
     meetingStatus: {
       type: String,
-      enum: ["in_discussion", "rejected", "successful"],
+      enum: ["pending", "in_discussion", "rejected", "successful"],
       default: null,
     },
     meetingStatusScreenshotUrl: {

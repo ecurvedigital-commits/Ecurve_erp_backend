@@ -115,6 +115,47 @@ Success (`200`):
 }
 ```
 
+### View approved leads by date (Admin)
+
+`GET /admin/lead-generators/approved-leads?date=2026-11-27`
+
+Use either `date` (`YYYY-MM-DD`) to view one day or `month` (`YYYY-MM`) for
+the month. Optional `meetingStatus` values are `pending`, `in_discussion`,
+`rejected`, and `successful`. No request body.
+
+Success (`200`):
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "date": "2026-11-27",
+  "month": null,
+  "leads": [
+    {
+      "_id": "<lead-task-id>",
+      "leadGeneratorId": {
+        "_id": "<lead-generator-id>",
+        "name": "Aarav Sharma",
+        "email": "aarav@example.com"
+      },
+      "taskDate": "2026-11-27",
+      "title": "Potential customer",
+      "status": "approved",
+      "meetingStatus": "pending",
+      "meetingStatusScreenshotUrl": null,
+      "meetingStatusUpdatedBy": null,
+      "meetingStatusUpdatedAt": null
+    }
+  ]
+}
+```
+
+Every Trainer-approved lead appears in the Meeting Coordinator workflow with
+`meetingStatus: "pending"` until a coordinator updates it. The Admin can use
+this endpoint to review the selected day's approved leads and their latest
+meeting status/evidence.
+
 ## Trainer panel
 
 Trainer routes require a Trainer token.
@@ -124,7 +165,9 @@ Trainer routes require a Trainer token.
 `GET /trainer/lead-generators/leads?month=2026-11&status=pending`
 
 Optional query parameters: `month` (`YYYY-MM`), `status` (`pending`,
-`approved`, or `rejected`), and `leadGeneratorId`.
+`approved`, or `rejected`), `date` (`YYYY-MM-DD`), and `leadGeneratorId`.
+Use either `date` or `month`, not both. To view approved leads for a selected
+day use `GET /trainer/lead-generators/leads?status=approved&date=2026-11-27`.
 
 Success (`200`):
 
@@ -146,7 +189,11 @@ Success (`200`):
       "screenshotUrl": "<cloudinary-url>",
       "rateAtSubmission": 500,
       "incentiveAmount": 0,
-      "status": "pending"
+      "status": "pending",
+      "meetingStatus": null,
+      "meetingStatusScreenshotUrl": null,
+      "meetingStatusUpdatedAt": null,
+      "meetingStatusUpdatedBy": null
     }
   ]
 }
@@ -200,7 +247,11 @@ Success (`200`):
       "role": "trainer"
     },
     "reviewedAt": "2026-11-27T10:00:00.000Z",
-    "reviewComment": "Lead details verified"
+    "reviewComment": "Lead details verified",
+    "meetingStatus": "pending",
+    "meetingStatusScreenshotUrl": null,
+    "meetingStatusUpdatedAt": null,
+    "meetingStatusUpdatedBy": null
   }
 }
 ```
@@ -213,9 +264,10 @@ The same Trainer lead list response also includes `meetingStatus`,
 `meetingStatusScreenshotUrl`, `meetingStatusUpdatedAt`, and
 `meetingStatusUpdatedBy`. These fields let the Trainer see the Meeting
 Coordinator's latest follow-up status for each lead. Status is `null` until a
-Meeting Coordinator updates it.
+lead is approved; it is `pending` after approval until a Meeting Coordinator
+updates it.
 
-For the Trainer app, use:
+For the Trainer app's approved-lead day view, use:
 
 `GET /trainer/lead-generators/leads?status=approved`
 
@@ -230,15 +282,11 @@ fields to display:
     {
       "_id": "<lead-task-id>",
       "status": "approved",
-      "meetingStatus": "successful",
-      "meetingStatusScreenshotUrl": "<meeting-update-screenshot>",
-      "meetingStatusUpdatedAt": "2026-11-27T10:00:00.000Z",
-      "meetingStatusUpdatedBy": {
-        "_id": "<coordinator-id>",
-        "name": "Meeting Coordinator",
-        "email": "coordinator@example.com",
-        "role": "meeting_coordinator"
-      }
+      "taskDate": "2026-11-27",
+      "meetingStatus": "pending",
+      "meetingStatusScreenshotUrl": null,
+      "meetingStatusUpdatedAt": null,
+      "meetingStatusUpdatedBy": null
     }
   ]
 }

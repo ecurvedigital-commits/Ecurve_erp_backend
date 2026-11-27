@@ -48,6 +48,7 @@ const {
 } = require("../controllers/marketing.controller");
 const {
   getAdminLeadGenerators,
+  getAdminApprovedLeadGeneratorLeads,
   setAdminLeadGeneratorRate,
 } = require("../controllers/leadGenerator.controller");
 
@@ -99,6 +100,11 @@ router.post(
   createLeadGenerator,
 );
 router.get("/lead-generators", isAdmin, getAdminLeadGenerators);
+router.get(
+  "/lead-generators/approved-leads",
+  isAdmin,
+  getAdminApprovedLeadGeneratorLeads,
+);
 router.put(
   "/lead-generators/:leadGeneratorId/rate",
   isAdmin,

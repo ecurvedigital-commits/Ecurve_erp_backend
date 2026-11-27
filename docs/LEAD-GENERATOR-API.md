@@ -111,6 +111,41 @@ Response (`200`):
 }
 ```
 
+Admin can view Trainer-approved leads by day using
+`GET /api/admin/lead-generators/approved-leads?date=2026-11-27`, or by month
+using `?month=2026-11`. Use either `date` or `month`, not both. Optional
+`meetingStatus` filter values are `pending`, `in_discussion`, `rejected`, and
+`successful`.
+
+The response contains the approved leads for the selected date/month and
+their Meeting Coordinator status and screenshot:
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "date": "2026-11-27",
+  "month": null,
+  "leads": [
+    {
+      "_id": "<lead-task-id>",
+      "leadGeneratorId": {
+        "_id": "<user-id>",
+        "name": "Aarav Sharma",
+        "email": "aarav@example.com"
+      },
+      "taskDate": "2026-11-27",
+      "title": "Potential customer",
+      "status": "approved",
+      "meetingStatus": "pending",
+      "meetingStatusScreenshotUrl": null,
+      "meetingStatusUpdatedBy": null,
+      "meetingStatusUpdatedAt": null
+    }
+  ]
+}
+```
+
 `PUT /api/admin/lead-generators/:leadGeneratorId/rate`:
 
 ```json
@@ -285,8 +320,11 @@ included in `estimatedMonthlyTotal`. The Admin can set/update the base salary us
 ## Trainer reviews submitted leads
 
 `GET /api/trainer/lead-generators/leads?month=2026-11&status=pending&leadGeneratorId=<id>`
-returns Lead Generator submissions for Trainer review. Any Trainer can see and
-review the submissions. All query parameters are optional.
+returns Lead Generator submissions for Trainer review. Use
+`?status=approved&date=2026-11-27` for a selected day's approved leads and
+their Meeting Coordinator status/screenshot. `date` (`YYYY-MM-DD`) and
+`month` (`YYYY-MM`) are optional but cannot be used together. Any Trainer can
+see and review the submissions.
 
 Example response:
 
@@ -308,7 +346,11 @@ Example response:
       "screenshotUrl": "<cloudinary-url>",
       "rateAtSubmission": 1000,
       "incentiveAmount": 0,
-      "status": "pending"
+      "status": "pending",
+      "meetingStatus": null,
+      "meetingStatusScreenshotUrl": null,
+      "meetingStatusUpdatedAt": null,
+      "meetingStatusUpdatedBy": null
     }
   ]
 }
@@ -337,6 +379,10 @@ An approval sets `incentiveAmount` to the fixed daily amount if no other lead
 for that date has been approved; otherwise it sets it to `0`. Rejection sets
 it to `0`. The Lead Generator dashboard calculates earnings once per approved
 date, independently of how many leads were approved that day.
+
+When a lead is approved, `meetingStatus` is set to `pending` and the lead
+appears in the Meeting Coordinator workflow. The Trainer can see that pending
+state and subsequent status/screenshot changes in the approved-leads response.
 
 After approval, the lead automatically appears in every active Meeting
 Coordinator's approved-leads list. The Coordinator can update its separate

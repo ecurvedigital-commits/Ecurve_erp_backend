@@ -175,8 +175,8 @@ assignment is needed.
 `GET /api/meeting-coordinator/approved-leads?month=2026-11&meetingStatus=in_discussion`
 
 Both query parameters are optional. `meetingStatus` accepts
-`in_discussion`, `rejected`, or `successful`. Leads without a Meeting
-Coordinator update have `meetingStatus: null`.
+`pending`, `in_discussion`, `rejected`, or `successful`. A newly approved
+lead has `meetingStatus: "pending"` until a Meeting Coordinator updates it.
 
 Response (`200`):
 

@@ -267,7 +267,10 @@ const getLeadGeneratorTasks = async (req, res) => {
       total: tasks.length,
       tasks: tasks.map((task) => ({
         ...task,
-        meetingStatus: task.meetingStatus || null,
+        meetingStatus:
+          task.status === "approved"
+            ? task.meetingStatus || "pending"
+            : task.meetingStatus || null,
         meetingStatusScreenshotUrl: task.meetingStatusScreenshotUrl || null,
         meetingStatusUpdatedAt: task.meetingStatusUpdatedAt || null,
         meetingStatusUpdatedBy: task.meetingStatusUpdatedBy || null,
@@ -423,6 +426,89 @@ const getAdminLeadGenerators = async (req, res) => {
   }
 };
 
+const getAdminApprovedLeadGeneratorLeads = async (req, res) => {
+  try {
+    const filter = { status: "approved" };
+    if (req.query.date !== undefined && req.query.month !== undefined) {
+      return res.status(400).json({
+        success: false,
+        message: "Use either date or month, not both",
+      });
+    }
+    if (req.query.date !== undefined) {
+      if (!isValidDateOnly(req.query.date)) {
+        return res.status(400).json({
+          success: false,
+          message: "date must be a valid YYYY-MM-DD date",
+        });
+      }
+      filter.taskDate = req.query.date;
+    } else if (req.query.month !== undefined) {
+      if (!isValidMonth(req.query.month)) {
+        return res.status(400).json({
+          success: false,
+          message: "month must be in YYYY-MM format",
+        });
+      }
+      const { start, endExclusive } = getMonthRange(req.query.month);
+      filter.taskDate = { $gte: start, $lt: endExclusive };
+    }
+
+    if (req.query.meetingStatus !== undefined) {
+      const meetingStatus = String(req.query.meetingStatus).toLowerCase();
+      if (
+        !["pending", "in_discussion", "rejected", "successful"].includes(
+          meetingStatus,
+        )
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "meetingStatus must be pending, in_discussion, rejected, or successful",
+        });
+      }
+      if (meetingStatus === "pending") {
+        filter.$or = [
+          { meetingStatus: "pending" },
+          { meetingStatus: null },
+          { meetingStatus: { $exists: false } },
+        ];
+      } else {
+        filter.meetingStatus = meetingStatus;
+      }
+    }
+
+    const leads = await LeadGeneratorTask.find(filter)
+      .populate(
+        "leadGeneratorId",
+        "name email phone designation department profilePhoto",
+      )
+      .populate("reviewedBy", "name email role")
+      .populate("meetingStatusUpdatedBy", "name email role")
+      .sort({ taskDate: -1, createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      total: leads.length,
+      date: req.query.date || null,
+      month: req.query.month || null,
+      leads: leads.map((lead) => ({
+        ...lead,
+        meetingStatus: lead.meetingStatus || "pending",
+        meetingStatusScreenshotUrl: lead.meetingStatusScreenshotUrl || null,
+        meetingStatusUpdatedAt: lead.meetingStatusUpdatedAt || null,
+        meetingStatusUpdatedBy: lead.meetingStatusUpdatedBy || null,
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const setAdminLeadGeneratorRate = async (req, res) => {
   try {
     const { leadGeneratorId } = req.params;
@@ -508,6 +594,12 @@ const getTrainerLeadGeneratorTasks = async (req, res) => {
       filter.leadGeneratorId = req.query.leadGeneratorId;
     }
     if (req.query.month !== undefined) {
+      if (req.query.date !== undefined) {
+        return res.status(400).json({
+          success: false,
+          message: "Use either date or month, not both",
+        });
+      }
       if (!isValidMonth(req.query.month)) {
         return res.status(400).json({
           success: false,
@@ -516,6 +608,15 @@ const getTrainerLeadGeneratorTasks = async (req, res) => {
       }
       const { start, endExclusive } = getMonthRange(req.query.month);
       filter.taskDate = { $gte: start, $lt: endExclusive };
+    }
+    if (req.query.date !== undefined) {
+      if (!isValidDateOnly(req.query.date)) {
+        return res.status(400).json({
+          success: false,
+          message: "date must be a valid YYYY-MM-DD date",
+        });
+      }
+      filter.taskDate = req.query.date;
     }
     if (req.query.status !== undefined) {
       const status = String(req.query.status).toLowerCase();
@@ -543,7 +644,10 @@ const getTrainerLeadGeneratorTasks = async (req, res) => {
       total: tasks.length,
       tasks: tasks.map((task) => ({
         ...task,
-        meetingStatus: task.meetingStatus || null,
+        meetingStatus:
+          task.status === "approved"
+            ? task.meetingStatus || "pending"
+            : task.meetingStatus || null,
         meetingStatusScreenshotUrl: task.meetingStatusScreenshotUrl || null,
         meetingStatusUpdatedAt: task.meetingStatusUpdatedAt || null,
         meetingStatusUpdatedBy: task.meetingStatusUpdatedBy || null,
@@ -634,6 +738,8 @@ const reviewLeadGeneratorTask = async (req, res) => {
           reviewedBy: req.user.userId,
           reviewedAt: new Date(),
           reviewComment: comment ? comment.trim() : "",
+          meetingStatus:
+            normalizedStatus === "approved" ? "pending" : null,
         },
       },
       { new: true, runValidators: true },
@@ -715,6 +821,7 @@ module.exports = {
   getLeadGeneratorSalary,
   submitLeadGeneratorTask,
   getAdminLeadGenerators,
+  getAdminApprovedLeadGeneratorLeads,
   setAdminLeadGeneratorRate,
   getTrainerLeadGeneratorTasks,
   reviewLeadGeneratorTask,
