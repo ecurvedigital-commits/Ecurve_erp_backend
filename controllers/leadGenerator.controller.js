@@ -265,7 +265,13 @@ const getLeadGeneratorTasks = async (req, res) => {
     return res.status(200).json({
       success: true,
       total: tasks.length,
-      tasks,
+      tasks: tasks.map((task) => ({
+        ...task,
+        meetingStatus: task.meetingStatus || null,
+        meetingStatusScreenshotUrl: task.meetingStatusScreenshotUrl || null,
+        meetingStatusUpdatedAt: task.meetingStatusUpdatedAt || null,
+        meetingStatusUpdatedBy: task.meetingStatusUpdatedBy || null,
+      })),
     });
   } catch (error) {
     return res.status(500).json({
@@ -528,13 +534,20 @@ const getTrainerLeadGeneratorTasks = async (req, res) => {
         "name email phone designation department profilePhoto",
       )
       .populate("reviewedBy", "name email role")
+      .populate("meetingStatusUpdatedBy", "name email role")
       .sort({ taskDate: -1, createdAt: -1 })
       .lean();
 
     return res.status(200).json({
       success: true,
       total: tasks.length,
-      tasks,
+      tasks: tasks.map((task) => ({
+        ...task,
+        meetingStatus: task.meetingStatus || null,
+        meetingStatusScreenshotUrl: task.meetingStatusScreenshotUrl || null,
+        meetingStatusUpdatedAt: task.meetingStatusUpdatedAt || null,
+        meetingStatusUpdatedBy: task.meetingStatusUpdatedBy || null,
+      })),
     });
   } catch (error) {
     return res.status(500).json({

@@ -209,6 +209,49 @@ Only the first approved lead for a date has the daily amount in
 `incentiveAmount`; additional approved leads that date have `0`. A submission
 can only be reviewed once.
 
+The same Trainer lead list response also includes `meetingStatus`,
+`meetingStatusScreenshotUrl`, `meetingStatusUpdatedAt`, and
+`meetingStatusUpdatedBy`. These fields let the Trainer see the Meeting
+Coordinator's latest follow-up status for each lead. Status is `null` until a
+Meeting Coordinator updates it.
+
+For the Trainer app, use:
+
+`GET /trainer/lead-generators/leads?status=approved`
+
+There is no request body. The Trainer token is required. Example response
+fields to display:
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "tasks": [
+    {
+      "_id": "<lead-task-id>",
+      "status": "approved",
+      "meetingStatus": "successful",
+      "meetingStatusScreenshotUrl": "<meeting-update-screenshot>",
+      "meetingStatusUpdatedAt": "2026-11-27T10:00:00.000Z",
+      "meetingStatusUpdatedBy": {
+        "_id": "<coordinator-id>",
+        "name": "Meeting Coordinator",
+        "email": "coordinator@example.com",
+        "role": "meeting_coordinator"
+      }
+    }
+  ]
+}
+```
+
+After approval, the lead automatically appears for all active Meeting
+Coordinators at `GET /api/meeting-coordinator/approved-leads`. They can set
+`in_discussion`, `rejected`, or `successful` using
+`PATCH /api/meeting-coordinator/approved-leads/:leadId/meeting-status`. Both
+the meeting-status screenshot and current status are visible to the Trainer.
+See [MEETING-COORDINATOR-API.md](./MEETING-COORDINATOR-API.md) for request and
+response examples.
+
 ### Delete a submission
 
 `DELETE /trainer/lead-generators/leads/:taskId`

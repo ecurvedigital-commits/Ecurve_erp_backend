@@ -338,6 +338,14 @@ for that date has been approved; otherwise it sets it to `0`. Rejection sets
 it to `0`. The Lead Generator dashboard calculates earnings once per approved
 date, independently of how many leads were approved that day.
 
+After approval, the lead automatically appears in every active Meeting
+Coordinator's approved-leads list. The Coordinator can update its separate
+meeting status to `in_discussion`, `rejected`, or `successful`, with an
+optional latest screenshot. The Trainer's lead list includes the latest
+meeting status and screenshot fields. See
+[MEETING-COORDINATOR-API.md](./MEETING-COORDINATOR-API.md) for the Coordinator
+endpoints and request/response examples.
+
 ## Trainer deletes a lead submission
 
 `DELETE /api/trainer/lead-generators/leads/:taskId` (Trainer token). No request

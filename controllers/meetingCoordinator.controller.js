@@ -1,8 +1,11 @@
 const mongoose = require("mongoose");
 const MeetingCoordinatorTask = require("../models/meetingCoordinatorTask.model");
+const LeadGeneratorTask = require("../models/leadGeneratorTask.model");
 const Salary = require("../models/salary");
 const User = require("../models/user.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
+
+const leadMeetingStatuses = ["in_discussion", "rejected", "successful"];
 
 const getCurrentIndiaMonth = () => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -271,6 +274,143 @@ const getMeetingCoordinatorTaskSummary = async (req, res) => {
   }
 };
 
+const getApprovedLeadGeneratorLeads = async (req, res) => {
+  try {
+    const filter = { status: "approved" };
+    if (req.query.month !== undefined) {
+      if (!isValidMonth(req.query.month)) {
+        return res.status(400).json({
+          success: false,
+          message: "month must be in YYYY-MM format",
+        });
+      }
+      filter.taskDate = {
+        $gte: `${req.query.month}-01`,
+        $lte: `${req.query.month}-31`,
+      };
+    }
+    if (req.query.meetingStatus !== undefined) {
+      const meetingStatus = String(req.query.meetingStatus).toLowerCase();
+      if (!leadMeetingStatuses.includes(meetingStatus)) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "meetingStatus must be in_discussion, rejected, or successful",
+        });
+      }
+      filter.meetingStatus = meetingStatus;
+    }
+
+    const leads = await LeadGeneratorTask.find(filter)
+      .populate("leadGeneratorId", "name email phone")
+      .populate("reviewedBy", "name email role")
+      .populate("meetingStatusUpdatedBy", "name email role")
+      .sort({ taskDate: -1, createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      total: leads.length,
+      leads: leads.map((lead) => ({
+        ...lead,
+        meetingStatus: lead.meetingStatus || null,
+        meetingStatusScreenshotUrl: lead.meetingStatusScreenshotUrl || null,
+        meetingStatusUpdatedAt: lead.meetingStatusUpdatedAt || null,
+        meetingStatusUpdatedBy: lead.meetingStatusUpdatedBy || null,
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const updateApprovedLeadMeetingStatus = async (req, res) => {
+  try {
+    const { leadId } = req.params;
+    const { meetingStatus } = req.body || {};
+    const normalizedStatus =
+      typeof meetingStatus === "string" ? meetingStatus.toLowerCase() : "";
+
+    if (!mongoose.isValidObjectId(leadId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid leadId is required",
+      });
+    }
+    if (!leadMeetingStatuses.includes(normalizedStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: "meetingStatus must be in_discussion, rejected, or successful",
+      });
+    }
+
+    const existingLead = await LeadGeneratorTask.findById(leadId)
+      .select("status")
+      .lean();
+    if (!existingLead) {
+      return res.status(404).json({
+        success: false,
+        message: "Lead Generator submission not found",
+      });
+    }
+    if (existingLead.status !== "approved") {
+      return res.status(409).json({
+        success: false,
+        message: "Only Trainer-approved leads can be updated",
+      });
+    }
+
+    const screenshotUrl = req.file
+      ? await uploadToCloudinary(
+          req.file.buffer,
+          "lead_generator_meeting_updates",
+        )
+      : undefined;
+    const update = {
+      meetingStatus: normalizedStatus,
+      meetingStatusUpdatedBy: req.user.userId,
+      meetingStatusUpdatedAt: new Date(),
+    };
+    if (screenshotUrl) {
+      update.meetingStatusScreenshotUrl = screenshotUrl;
+    }
+
+    const lead = await LeadGeneratorTask.findOneAndUpdate(
+      { _id: leadId, status: "approved" },
+      { $set: update },
+      { new: true, runValidators: true },
+    )
+      .populate("leadGeneratorId", "name email phone")
+      .populate("reviewedBy", "name email role")
+      .populate("meetingStatusUpdatedBy", "name email role")
+      .lean();
+
+    if (!lead) {
+      return res.status(409).json({
+        success: false,
+        message: "Only Trainer-approved leads can be updated",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Lead meeting status updated successfully",
+      data: {
+        ...lead,
+        meetingStatusScreenshotUrl: lead.meetingStatusScreenshotUrl || null,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const uploadMeetingCoordinatorTask = async (req, res) => {
   try {
     const { taskDate, title, description } = req.body || {};
@@ -482,6 +622,8 @@ module.exports = {
   getMeetingCoordinatorDashboard,
   getMeetingCoordinatorTasks,
   getMeetingCoordinatorTaskSummary,
+  getApprovedLeadGeneratorLeads,
+  updateApprovedLeadMeetingStatus,
   uploadMeetingCoordinatorTask,
   getTrainerMeetingCoordinatorTasks,
   reviewMeetingCoordinatorTask,

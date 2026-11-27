@@ -166,6 +166,94 @@ Response (`200`):
 }
 ```
 
+## Trainer-approved Lead Generator leads
+
+When a Trainer approves a Lead Generator submission, it automatically appears
+in the approved-leads list for every active Meeting Coordinator. No separate
+assignment is needed.
+
+`GET /api/meeting-coordinator/approved-leads?month=2026-11&meetingStatus=in_discussion`
+
+Both query parameters are optional. `meetingStatus` accepts
+`in_discussion`, `rejected`, or `successful`. Leads without a Meeting
+Coordinator update have `meetingStatus: null`.
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "leads": [
+    {
+      "_id": "<lead-task-id>",
+      "leadGeneratorId": {
+        "_id": "<lead-generator-id>",
+        "name": "Aarav Sharma",
+        "email": "aarav@example.com",
+        "phone": "9876543210"
+      },
+      "taskDate": "2026-11-27",
+      "title": "Potential customer",
+      "description": "Contact and qualification details",
+      "screenshotUrl": "<lead-submission-screenshot>",
+      "status": "approved",
+      "meetingStatus": "in_discussion",
+      "meetingStatusScreenshotUrl": "<meeting-update-screenshot>",
+      "meetingStatusUpdatedBy": {
+        "_id": "<coordinator-id>",
+        "name": "Meeting Coordinator",
+        "email": "coordinator@example.com",
+        "role": "meeting_coordinator"
+      },
+      "meetingStatusUpdatedAt": "2026-11-27T10:00:00.000Z"
+    }
+  ]
+}
+```
+
+### Update the meeting status and optional screenshot
+
+`PATCH /api/meeting-coordinator/approved-leads/:leadId/meeting-status`
+(`multipart/form-data`):
+
+| Field | Required | Values |
+| --- | --- | --- |
+| `meetingStatus` | Yes | `in_discussion`, `rejected`, or `successful` |
+| `screenshot` | No | Screenshot/file evidence for the selected status |
+
+Use `in_discussion` for the meeting being scheduled or discussions in progress.
+The screenshot is optional. When a new screenshot is uploaded, it replaces the
+previous meeting-status screenshot; if omitted, the previous screenshot is
+kept.
+
+Success response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Lead meeting status updated successfully",
+  "data": {
+    "_id": "<lead-task-id>",
+    "taskDate": "2026-11-27",
+    "title": "Potential customer",
+    "status": "approved",
+    "meetingStatus": "in_discussion",
+    "meetingStatusScreenshotUrl": "<meeting-update-screenshot>",
+    "meetingStatusUpdatedBy": {
+      "_id": "<coordinator-id>",
+      "name": "Meeting Coordinator",
+      "email": "coordinator@example.com",
+      "role": "meeting_coordinator"
+    },
+    "meetingStatusUpdatedAt": "2026-11-27T10:00:00.000Z"
+  }
+}
+```
+
+Only Trainer-approved Lead Generator submissions can be updated. All active
+Meeting Coordinators can view and update these leads.
+
 ## Trainer review queue
 
 `GET /api/trainer/meeting-coordinator/tasks?month=2026-11&status=pending`

@@ -57,6 +57,24 @@ const leadGeneratorTaskSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    meetingStatus: {
+      type: String,
+      enum: ["in_discussion", "rejected", "successful"],
+      default: null,
+    },
+    meetingStatusScreenshotUrl: {
+      type: String,
+      default: null,
+    },
+    meetingStatusUpdatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    meetingStatusUpdatedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true },
 );
