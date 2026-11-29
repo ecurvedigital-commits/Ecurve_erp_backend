@@ -4,7 +4,7 @@ These endpoints require an authenticated admin bearer token.
 
 ## Overall project counts on the admin dashboard
 
-`GET /api/admin/dashboard` includes `stats.totalClientProjects` and `stats.completedClientProjects`. A project counts as completed when its completion percentage is 100%.
+`GET /api/admin/dashboard` reports the client-project directory count in `stats.totalProjects` and `stats.totalClientProjects`; `stats.completedClientProjects` counts entries at 100%. The former trainer-created `Project` collection count is available separately as `stats.totalTrainerProjects`.
 
 ## List employees
 
