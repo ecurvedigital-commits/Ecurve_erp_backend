@@ -17,6 +17,7 @@ const {
   getProjectOnboardingSummary,
   isValidMonth,
 } = require("../utils/projectOnboardingTarget");
+const { getTodayEmployeeAbsences } = require("../utils/todayEmployeeAbsences");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
@@ -215,6 +216,7 @@ const getTrainerDashboard = async (req, res) => {
       pendingTaskSubmissionsCount,
       projectUploadProductivity,
       projectOnboarding,
+      attendanceOverview,
     ] = await Promise.all([
         Project.countDocuments({ trainerId }),
         Task.countDocuments({ trainerId }),
@@ -273,6 +275,7 @@ const getTrainerDashboard = async (req, res) => {
         }),
         getProjectUploadProductivity({ trainerId }),
         getProjectOnboardingSummary(),
+        getTodayEmployeeAbsences(),
       ]);
 
     res.status(200).json({
@@ -294,6 +297,7 @@ const getTrainerDashboard = async (req, res) => {
         employees: projectUploadProductivity,
       },
       projectOnboarding,
+      attendanceOverview,
       recentProjects,
       recentTasks,
       recentCreatorVideos,

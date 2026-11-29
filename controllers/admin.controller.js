@@ -24,6 +24,7 @@ const {
   getProjectOnboardingSummary,
   isValidMonth,
 } = require("../utils/projectOnboardingTarget");
+const { getTodayEmployeeAbsences } = require("../utils/todayEmployeeAbsences");
 
 const loginStaffRole = async (req, res, expectedRole) => {
   try {
@@ -689,6 +690,7 @@ const getAdminDashboard = async (req, res) => {
       totalClientProjects,
       completedClientProjects,
       projectOnboarding,
+      attendanceOverview,
     ] =
       await Promise.all([
         User.countDocuments({ role: "hr" }),
@@ -699,6 +701,7 @@ const getAdminDashboard = async (req, res) => {
         ClientProject.countDocuments(),
         ClientProject.countDocuments({ completionPercentage: { $gte: 100 } }),
         getProjectOnboardingSummary(),
+        getTodayEmployeeAbsences(),
       ]);
 
     const departmentsConfig = [
@@ -750,6 +753,7 @@ const getAdminDashboard = async (req, res) => {
           totalTrainerProjects,
         },
         projectOnboarding,
+        attendanceOverview,
         departmentOverview,
         systemActivity,
       },

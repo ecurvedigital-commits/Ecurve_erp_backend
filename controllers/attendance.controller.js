@@ -3,6 +3,7 @@ const Attendance = require("../models/attendance.model");
 const Leave = require("../models/leave.model");
 const User = require("../models/user.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
+const { getTodayEmployeeAbsences } = require("../utils/todayEmployeeAbsences");
 
 const MONTH_NAMES = [
   "January",
@@ -193,6 +194,25 @@ const getTodayAttendance = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const getTodayAbsentEmployees = async (req, res) => {
+  try {
+    if (!["admin", "trainer"].includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Only admins and trainers can view employee absences",
+      });
+    }
+
+    const data = await getTodayEmployeeAbsences();
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
   }
 };
 
@@ -758,6 +778,7 @@ module.exports = {
   punchIn,
   punchOut,
   getTodayAttendance,
+  getTodayAbsentEmployees,
   getMyAttendanceRecords,
   getAttendanceRecords,
   getTrainerAttendanceEmployees,

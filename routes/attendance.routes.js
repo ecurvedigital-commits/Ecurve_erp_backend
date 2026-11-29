@@ -3,6 +3,7 @@ const {
   punchIn,
   punchOut,
   getTodayAttendance,
+  getTodayAbsentEmployees,
   getAttendanceRecords,
   getTrainerAttendanceEmployees,
   correctTrainerAttendance,
@@ -17,6 +18,11 @@ router.use(authMiddleware);
 router.post("/punch-in", upload.single("image"), punchIn);
 router.post("/punch-out", upload.single("image"), punchOut);
 router.get("/today", getTodayAttendance);
+router.get(
+  "/absent-today",
+  authorizeRoles("admin", "trainer"),
+  getTodayAbsentEmployees,
+);
 router.get(
   "/trainer/employees",
   authorizeRoles("trainer"),
