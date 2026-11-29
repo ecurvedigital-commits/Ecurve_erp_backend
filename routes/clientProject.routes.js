@@ -2,6 +2,9 @@ const express = require("express");
 const {
   saveClientProject,
   getClientProjectDropdown,
+  getClientProjectById,
+  updateClientProject,
+  updateClientProjectProgress,
   deleteClientProject,
 } = require("../controllers/clientProject.controller");
 const authMiddleware = require("../middleware/auth.middleware");
@@ -17,6 +20,17 @@ router.get(
   authorizeRoles("admin", "hr", "employee", "trainer"),
   getClientProjectDropdown,
 );
-router.delete("/:id", authorizeRoles("admin"), deleteClientProject);
+router.get("/:id", authorizeRoles("admin", "trainer"), getClientProjectById);
+router.patch(
+  "/:id",
+  authorizeRoles("admin", "trainer"),
+  updateClientProject,
+);
+router.patch(
+  "/:id/progress",
+  authorizeRoles("admin", "trainer"),
+  updateClientProjectProgress,
+);
+router.delete("/:id", authorizeRoles("admin", "trainer"), deleteClientProject);
 
 module.exports = router;

@@ -37,7 +37,15 @@ const saveClientProject = async (req, res) => {
 
 const getClientProjectDropdown = async (req, res) => {
   try {
-    const list = await ClientProject.find({}, "clientName projectName");
+    const list = await ClientProject.find(
+      {
+        $or: [
+          { completionPercentage: { $lt: 100 } },
+          { completionPercentage: { $exists: false } },
+        ],
+      },
+      "clientName projectName completionPercentage",
+    );
 
     return res.status(200).json({
       success: true,
@@ -45,6 +53,154 @@ const getClientProjectDropdown = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getClientProjectById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid client project ID is required",
+      });
+    }
+
+    const clientProject = await ClientProject.findById(id);
+    if (!clientProject) {
+      return res.status(404).json({
+        success: false,
+        message: "Client project not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: clientProject,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const updateClientProject = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { clientName, projectName } = req.body || {};
+    const updates = {};
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid client project ID is required",
+      });
+    }
+
+    if (clientName !== undefined) {
+      if (typeof clientName !== "string" || !clientName.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "clientName must be a non-empty string",
+        });
+      }
+      updates.clientName = clientName.trim();
+    }
+
+    if (projectName !== undefined) {
+      if (typeof projectName !== "string" || !projectName.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "projectName must be a non-empty string",
+        });
+      }
+      updates.projectName = projectName.trim();
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "At least one of clientName or projectName is required",
+      });
+    }
+
+    const clientProject = await ClientProject.findByIdAndUpdate(
+      id,
+      { $set: updates },
+      { new: true, runValidators: true },
+    );
+    if (!clientProject) {
+      return res.status(404).json({
+        success: false,
+        message: "Client project not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Client project updated successfully",
+      data: clientProject,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const updateClientProjectProgress = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { completionPercentage } = req.body || {};
+    const progress =
+      typeof completionPercentage === "number" ||
+      (typeof completionPercentage === "string" &&
+        completionPercentage.trim() !== "")
+        ? Number(completionPercentage)
+        : NaN;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid client project ID is required",
+      });
+    }
+
+    if (!Number.isFinite(progress) || progress < 0 || progress > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "completionPercentage must be a number from 0 to 100",
+      });
+    }
+
+    const clientProject = await ClientProject.findByIdAndUpdate(
+      id,
+      { $set: { completionPercentage: progress } },
+      { new: true, runValidators: true },
+    );
+    if (!clientProject) {
+      return res.status(404).json({
+        success: false,
+        message: "Client project not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message:
+        progress === 100
+          ? "Client project marked as complete"
+          : "Client project progress updated successfully",
+      data: clientProject,
+    });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -91,5 +247,8 @@ const deleteClientProject = async (req, res) => {
 module.exports = {
   saveClientProject,
   getClientProjectDropdown,
+  getClientProjectById,
+  updateClientProject,
+  updateClientProjectProgress,
   deleteClientProject,
 };
