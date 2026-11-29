@@ -59,6 +59,12 @@ Returns all active employees for the trainer's employee selector.
 
 Returns that employee's uploads for the selected date, grouped by client project. Each project includes `taskCount`, uploaded task details, and a summary message. Results are scoped to the signed-in trainer's assignments. If there are no uploads, the response has `totalTasks: 0`, an empty `projects` array, and a `No tasks found` message.
 
+## Trainer: delete an employee upload
+
+`DELETE /api/trainer/client-project-task-uploads/:taskId`
+
+Deletes an uploaded task belonging to an assignment created by the signed-in trainer. The upload will no longer appear in employee or trainer task lists and daily counts.
+
 ## Trainer: assign a project to employees
 
 `POST /api/trainer/projects/:projectId/assign-employees`

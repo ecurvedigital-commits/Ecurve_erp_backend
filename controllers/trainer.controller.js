@@ -634,6 +634,42 @@ const getEmployeeClientProjectTaskUploads = async (req, res) => {
   }
 };
 
+const deleteEmployeeClientProjectTaskUpload = async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    if (!mongoose.isValidObjectId(taskId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid taskId is required",
+      });
+    }
+
+    const task = await EmployeeProjectTask.findOne({
+      _id: taskId,
+      trainerId: req.user.userId,
+    });
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Uploaded task not found or not assigned by you",
+      });
+    }
+
+    await task.deleteOne();
+
+    return res.status(200).json({
+      success: true,
+      message: "Employee task upload deleted successfully",
+      data: { taskId: task._id },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getTrainerProductivity = async (req, res) => {
   try {
     const tasks = await Task.find({
@@ -1191,6 +1227,7 @@ module.exports = {
   getClientProjectAssignmentTasks,
   getClientProjectAssignmentEmployees,
   getEmployeeClientProjectTaskUploads,
+  deleteEmployeeClientProjectTaskUpload,
   createTrainerProject,
   createTrainerTask,
   getTrainerProductivity,
