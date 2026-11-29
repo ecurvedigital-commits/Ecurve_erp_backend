@@ -17,9 +17,14 @@ const notificationSchema = new mongoose.Schema(
       ref: "Project",
       default: null,
     },
+    taskId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Task",
+      default: null,
+    },
     type: {
       type: String,
-      enum: ["project_assigned"],
+      enum: ["project_assigned", "task_assigned"],
       required: true,
     },
     title: { type: String, required: true, trim: true },
@@ -30,5 +35,9 @@ const notificationSchema = new mongoose.Schema(
 );
 
 notificationSchema.index({ recipientId: 1, createdAt: -1 });
+notificationSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: 48 * 60 * 60 },
+);
 
 module.exports = mongoose.model("Notification", notificationSchema);

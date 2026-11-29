@@ -7,6 +7,17 @@ const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
 
+const createTaskAssignmentNotification = (task, employeeId, trainerId) =>
+  Notification.create({
+    recipientId: employeeId,
+    senderId: trainerId,
+    projectId: task.projectId,
+    taskId: task._id,
+    type: "task_assigned",
+    title: "New task assigned",
+    message: `The task "${task.title}" on project "${task.projectName}" has been assigned to you.`,
+  });
+
 const isValidDateOnly = (value) => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
@@ -144,6 +155,17 @@ const createTrainerTask = async (req, res) => {
       frequency: normalizedFrequency,
       dueDate: taskDueDate,
     });
+
+    try {
+      await createTaskAssignmentNotification(task, employee._id, req.user.userId);
+    } catch (error) {
+      return res.status(500).json({
+        success: false,
+        message:
+          "Task was assigned, but the employee notification could not be saved",
+        details: error.message,
+      });
+    }
 
     return res.status(201).json({
       success: true,
@@ -737,7 +759,7 @@ const reviewTaskSubmission = async (req, res) => {
 const assignTaskToEmployee = async (req, res) => {
   try {
     const { taskId } = req.params;
-    const { employeeId } = req.body;
+    const { employeeId } = req.body || {};
 
     if (
       !mongoose.isValidObjectId(taskId) ||
@@ -760,7 +782,11 @@ const assignTaskToEmployee = async (req, res) => {
       });
     }
 
-    const employee = await User.findOne({ _id: employeeId, role: "employee" });
+    const employee = await User.findOne({
+      _id: employeeId,
+      role: "employee",
+      isActive: { $ne: false },
+    });
     if (!employee) {
       return res.status(404).json({
         success: false,
@@ -768,8 +794,23 @@ const assignTaskToEmployee = async (req, res) => {
       });
     }
 
+    const wasAlreadyAssigned =
+      task.employeeId && task.employeeId.toString() === employee._id.toString();
     task.employeeId = employee._id;
     await task.save();
+
+    if (!wasAlreadyAssigned) {
+      try {
+        await createTaskAssignmentNotification(task, employee._id, req.user.userId);
+      } catch (error) {
+        return res.status(500).json({
+          success: false,
+          message:
+            "Task was assigned, but the employee notification could not be saved",
+          details: error.message,
+        });
+      }
+    }
 
     const assignedTask = await Task.findById(task._id)
       .populate("activeClientId", "clientName projectName")

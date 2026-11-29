@@ -28,6 +28,26 @@ Request body:
 
 The project is assigned to the listed employees. Each newly assigned employee receives a persisted project-assigned notification. Repeated assignments do not create duplicate notifications for employees already assigned to that project.
 
+## Trainer: create and assign a task
+
+`POST /api/trainer/tasks`
+
+The request includes `projectId`, `employeeId`, `title`, and `description`; `frequency` and `dueDate` are optional. Creating the task assigns it to the employee and creates a task-assigned notification.
+
+## Trainer: assign an existing task
+
+`PATCH /api/trainer/tasks/:taskId/assign-employee`
+
+Request body:
+
+```json
+{
+  "employeeId": "<employeeId>"
+}
+```
+
+Assigning a task to a different employee creates a notification. Assigning it again to the same employee does not create a duplicate notification. Notifications are available through the employee notification API for 48 hours.
+
 ## Trainer: update project status
 
 `PATCH /api/trainer/projects/:projectId/status`
