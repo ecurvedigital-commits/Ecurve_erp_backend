@@ -8,6 +8,8 @@ const {
   applyLeave,
   getMyLeaves,
   uploadTask,
+  uploadClientProjectTask,
+  getMyClientProjectTasks,
   getMyTasks,
   getMyProjects,
   getMyClientProjects,
@@ -40,6 +42,17 @@ router.get(
   "/client-projects",
   authorizeRoles("employee"),
   getMyClientProjects,
+);
+router.get(
+  "/client-project-assignments/:assignmentId/tasks",
+  authorizeRoles("employee"),
+  getMyClientProjectTasks,
+);
+router.post(
+  "/client-project-assignments/:assignmentId/tasks",
+  authorizeRoles("employee"),
+  upload.single("screenshot"),
+  uploadClientProjectTask,
 );
 router.get(
   "/notifications",

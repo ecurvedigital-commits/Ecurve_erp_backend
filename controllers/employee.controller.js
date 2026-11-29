@@ -6,6 +6,7 @@ const Leave = require("../models/leave.model");
 const Task = require("../models/task.model");
 const Project = require("../models/project.model");
 const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
+const EmployeeProjectTask = require("../models/employeeProjectTask.model");
 const Salary = require("../models/salary");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const {
@@ -596,6 +597,108 @@ const uploadTask = async (req, res) => {
   }
 };
 
+const uploadClientProjectTask = async (req, res) => {
+  try {
+    const { assignmentId } = req.params;
+    const { title, description } = req.body || {};
+
+    if (
+      !mongoose.isValidObjectId(assignmentId) ||
+      typeof title !== "string" ||
+      !title.trim() ||
+      typeof description !== "string" ||
+      !description.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "A valid assignmentId, non-empty title, and non-empty description are required",
+      });
+    }
+
+    const assignment = await ClientProjectAssignment.findOne({
+      _id: assignmentId,
+      employeeId: req.user.userId,
+    });
+    if (!assignment) {
+      return res.status(404).json({
+        success: false,
+        message: "Assigned client project not found",
+      });
+    }
+
+    let screenshotUrl = "";
+    if (req.file) {
+      screenshotUrl = await uploadToCloudinary(
+        req.file.buffer,
+        "employee_client_project_tasks",
+      );
+    }
+
+    const task = await EmployeeProjectTask.create({
+      assignmentId: assignment._id,
+      clientProjectId: assignment.clientProjectId,
+      employeeId: assignment.employeeId,
+      trainerId: assignment.trainerId,
+      title: title.trim(),
+      description: description.trim(),
+      screenshotUrl,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Project task uploaded successfully",
+      data: task,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getMyClientProjectTasks = async (req, res) => {
+  try {
+    const { assignmentId } = req.params;
+    if (!mongoose.isValidObjectId(assignmentId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid assignmentId is required",
+      });
+    }
+
+    const assignment = await ClientProjectAssignment.findOne({
+      _id: assignmentId,
+      employeeId: req.user.userId,
+    });
+    if (!assignment) {
+      return res.status(404).json({
+        success: false,
+        message: "Assigned client project not found",
+      });
+    }
+
+    const tasks = await EmployeeProjectTask.find({
+      assignmentId: assignment._id,
+      employeeId: req.user.userId,
+    })
+      .populate("clientProjectId", "clientName projectName")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      total: tasks.length,
+      tasks,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getMyTasks = async (req, res) => {
   try {
     const filter = {
@@ -731,6 +834,8 @@ module.exports = {
   applyLeave,
   getMyLeaves,
   uploadTask,
+  uploadClientProjectTask,
+  getMyClientProjectTasks,
   getMyTasks,
   getMyProjects,
   getMyClientProjects,

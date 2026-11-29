@@ -5,6 +5,7 @@ const Task = require("../models/task.model");
 const Notification = require("../models/notification.model");
 const ClientProject = require("../models/clientProject.model");
 const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
+const EmployeeProjectTask = require("../models/employeeProjectTask.model");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
@@ -472,6 +473,48 @@ const getTrainerClientProjectAssignments = async (req, res) => {
       success: true,
       total: assignments.length,
       assignments,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getClientProjectAssignmentTasks = async (req, res) => {
+  try {
+    const { assignmentId } = req.params;
+    if (!mongoose.isValidObjectId(assignmentId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid assignmentId is required",
+      });
+    }
+
+    const assignment = await ClientProjectAssignment.findOne({
+      _id: assignmentId,
+      trainerId: req.user.userId,
+    });
+    if (!assignment) {
+      return res.status(404).json({
+        success: false,
+        message: "Project assignment not found",
+      });
+    }
+
+    const tasks = await EmployeeProjectTask.find({
+      assignmentId: assignment._id,
+      trainerId: req.user.userId,
+    })
+      .populate("employeeId", "name email designation department profilePhoto")
+      .populate("clientProjectId", "clientName projectName")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      total: tasks.length,
+      tasks,
     });
   } catch (error) {
     return res.status(500).json({
@@ -1035,6 +1078,7 @@ module.exports = {
   getTrainerClientProjects,
   assignClientProjectToEmployee,
   getTrainerClientProjectAssignments,
+  getClientProjectAssignmentTasks,
   createTrainerProject,
   createTrainerTask,
   getTrainerProductivity,

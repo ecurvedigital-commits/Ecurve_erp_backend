@@ -1,6 +1,7 @@
 const ClientProject = require("../models/clientProject.model");
 const ActiveClient = require("../models/activeClient.model");
 const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
+const EmployeeProjectTask = require("../models/employeeProjectTask.model");
 const mongoose = require("mongoose");
 
 const saveClientProject = async (req, res) => {
@@ -231,6 +232,9 @@ const deleteClientProject = async (req, res) => {
       { $set: { clientProjectId: null } },
     );
     await ClientProjectAssignment.deleteMany({
+      clientProjectId: clientProject._id,
+    });
+    await EmployeeProjectTask.deleteMany({
       clientProjectId: clientProject._id,
     });
     await clientProject.deleteOne();

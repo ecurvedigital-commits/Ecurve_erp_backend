@@ -6,6 +6,7 @@ const {
   getTrainerClientProjects,
   assignClientProjectToEmployee,
   getTrainerClientProjectAssignments,
+  getClientProjectAssignmentTasks,
   createTrainerProject,
   createTrainerTask,
   getTrainerProductivity,
@@ -75,6 +76,11 @@ router.get(
   "/client-project-assignments",
   authorizeRoles("trainer"),
   getTrainerClientProjectAssignments,
+);
+router.get(
+  "/client-project-assignments/:assignmentId/tasks",
+  authorizeRoles("trainer"),
+  getClientProjectAssignmentTasks,
 );
 router.post("/projects", authorizeRoles("trainer"), createTrainerProject);
 router.get("/employees", getEmployeesList);

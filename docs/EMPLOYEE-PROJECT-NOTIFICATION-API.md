@@ -14,6 +14,18 @@ Returns projects assigned to the signed-in employee, including project name, sta
 
 Returns the signed-in employee's assigned client projects and `totalProjects`. Each assignment includes client/project names, the assigning trainer, `teamMembers` (other employees assigned to that project), and `teamSize` (including the signed-in employee).
 
+## Upload a task/work entry to an assigned project
+
+`POST /api/employee/client-project-assignments/:assignmentId/tasks`
+
+Send `multipart/form-data` with required `title` and `description`, and an optional `screenshot` file. The employee may submit as many entries per day as needed; there is no daily submission limit.
+
+## List your uploads for an assigned project
+
+`GET /api/employee/client-project-assignments/:assignmentId/tasks`
+
+Returns the signed-in employee's uploaded work entries for that assignment.
+
 ## List assigned tasks
 
 `GET /api/employee/tasks`

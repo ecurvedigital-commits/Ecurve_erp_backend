@@ -41,6 +41,12 @@ The employee receives a project-assigned notification. A project can be assigned
 
 Returns the trainer's assignments with populated client/project and employee details.
 
+## Trainer: view employee uploads for an assignment
+
+`GET /api/trainer/client-project-assignments/:assignmentId/tasks`
+
+Returns the uploaded title, description, screenshot URL, and submission time for tasks under the trainer's assignment.
+
 ## Trainer: assign a project to employees
 
 `POST /api/trainer/projects/:projectId/assign-employees`
