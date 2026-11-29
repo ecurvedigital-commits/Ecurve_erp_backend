@@ -121,8 +121,8 @@ Allowed statuses: `assigned`, `in-progress`, `completed`. The project list retur
 
 `GET /api/trainer/project-upload-productivity/employees`
 
-Returns active employees who have at least one client project assigned by the signed-in trainer. Use an employee `_id` from this list for the productivity request.
+Returns all active employees. Use an employee `_id` from this list for the productivity request.
 
 `GET /api/trainer/project-upload-productivity/employees/:employeeId`
 
-Returns the selected employee's daily, weekly, and monthly project-upload productivity for projects assigned by the signed-in trainer. Requests for employees outside the trainer's assignments return `404`.
+Returns the selected employee's daily, weekly, and monthly project-upload productivity across their assigned client projects. Employees with no project assignments still receive zeroed productivity metrics.

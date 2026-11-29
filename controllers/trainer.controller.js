@@ -766,11 +766,7 @@ const getTrainerProductivity = async (req, res) => {
 
 const getTrainerProjectProductivityEmployees = async (req, res) => {
   try {
-    const employeeIds = await ClientProjectAssignment.distinct("employeeId", {
-      trainerId: req.user.userId,
-    });
     const employees = await User.find({
-      _id: { $in: employeeIds },
       role: "employee",
       isActive: { $ne: false },
     })
@@ -812,20 +808,8 @@ const getTrainerEmployeeProjectProductivity = async (req, res) => {
       });
     }
 
-    const hasAssignment = await ClientProjectAssignment.exists({
-      trainerId: req.user.userId,
-      employeeId: employee._id,
-    });
-    if (!hasAssignment) {
-      return res.status(404).json({
-        success: false,
-        message: "Employee has no projects assigned by you",
-      });
-    }
-
     const [productivity] = await getProjectUploadProductivity({
       employeeId: employee._id,
-      trainerId: req.user.userId,
     });
     if (!productivity) {
       return res.status(404).json({
@@ -836,7 +820,10 @@ const getTrainerEmployeeProjectProductivity = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      data: productivity,
+      data: {
+        ...productivity,
+        employee,
+      },
     });
   } catch (error) {
     return res.status(500).json({
