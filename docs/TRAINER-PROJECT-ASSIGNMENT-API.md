@@ -51,13 +51,13 @@ Returns the uploaded title, description, screenshot URL, and submission time for
 
 `GET /api/trainer/client-project-assignment-employees`
 
-Returns employees who have at least one client project assigned by the signed-in trainer.
+Returns all active employees for the trainer's employee selector.
 
 ## Trainer: view an employee's uploads by date
 
 `GET /api/trainer/client-project-task-uploads?employeeId=<employeeId>&date=YYYY-MM-DD`
 
-Returns that employee's uploads for the selected date, grouped by client project. Each project includes `taskCount`, uploaded task details, and a summary message. The endpoint only returns uploads for assignments created by the signed-in trainer.
+Returns that employee's uploads for the selected date, grouped by client project. Each project includes `taskCount`, uploaded task details, and a summary message. Results are scoped to the signed-in trainer's assignments. If there are no uploads, the response has `totalTasks: 0`, an empty `projects` array, and a `No tasks found` message.
 
 ## Trainer: assign a project to employees
 

@@ -526,12 +526,9 @@ const getClientProjectAssignmentTasks = async (req, res) => {
 
 const getClientProjectAssignmentEmployees = async (req, res) => {
   try {
-    const employeeIds = await ClientProjectAssignment.distinct("employeeId", {
-      trainerId: req.user.userId,
-    });
     const employees = await User.find({
-      _id: { $in: employeeIds },
       role: "employee",
+      isActive: { $ne: false },
     })
       .select("_id name email designation department profilePhoto")
       .sort({ name: 1 });
@@ -566,20 +563,16 @@ const getEmployeeClientProjectTaskUploads = async (req, res) => {
       });
     }
 
-    const [employee, assignment] = await Promise.all([
-      User.findOne({ _id: employeeId, role: "employee" }).select(
-        "_id name email designation department profilePhoto",
-      ),
-      ClientProjectAssignment.exists({
-        trainerId: req.user.userId,
-        employeeId,
-      }),
-    ]);
+    const employee = await User.findOne({
+      _id: employeeId,
+      role: "employee",
+      isActive: { $ne: false },
+    }).select("_id name email designation department profilePhoto");
 
-    if (!employee || !assignment) {
+    if (!employee) {
       return res.status(404).json({
         success: false,
-        message: "Employee is not assigned to a project by this trainer",
+        message: "Active employee not found",
       });
     }
 
@@ -624,6 +617,10 @@ const getEmployeeClientProjectTaskUploads = async (req, res) => {
 
     return res.status(200).json({
       success: true,
+      message:
+        tasks.length === 0
+          ? "No tasks found for this employee on the selected date"
+          : "Employee uploads retrieved successfully",
       employee,
       date,
       totalTasks: tasks.length,
