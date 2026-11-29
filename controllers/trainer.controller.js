@@ -13,6 +13,10 @@ const {
   getIndiaDate,
   getClientProjectDailyTaskReport,
 } = require("../utils/clientProjectDailyTaskReport");
+const {
+  getProjectOnboardingSummary,
+  isValidMonth,
+} = require("../utils/projectOnboardingTarget");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
@@ -210,6 +214,7 @@ const getTrainerDashboard = async (req, res) => {
       pendingMarketingSubmissionsCount,
       pendingTaskSubmissionsCount,
       projectUploadProductivity,
+      projectOnboarding,
     ] = await Promise.all([
         Project.countDocuments({ trainerId }),
         Task.countDocuments({ trainerId }),
@@ -267,6 +272,7 @@ const getTrainerDashboard = async (req, res) => {
           },
         }),
         getProjectUploadProductivity({ trainerId }),
+        getProjectOnboardingSummary(),
       ]);
 
     res.status(200).json({
@@ -287,12 +293,45 @@ const getTrainerDashboard = async (req, res) => {
         totalEmployees: projectUploadProductivity.length,
         employees: projectUploadProductivity,
       },
+      projectOnboarding,
       recentProjects,
       recentTasks,
       recentCreatorVideos,
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getTrainerProjectOnboardingSummary = async (req, res) => {
+  try {
+    const { month, date } = req.query;
+    if (month !== undefined && !isValidMonth(month)) {
+      return res.status(400).json({
+        success: false,
+        message: "month must be in YYYY-MM format",
+      });
+    }
+    if (date !== undefined && !isValidDateOnly(date)) {
+      return res.status(400).json({
+        success: false,
+        message: "date must be a valid YYYY-MM-DD date",
+      });
+    }
+    if (month && date && date.slice(0, 7) !== month) {
+      return res.status(400).json({
+        success: false,
+        message: "date must belong to the selected month",
+      });
+    }
+
+    const data = await getProjectOnboardingSummary({ month, date });
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -1349,6 +1388,7 @@ const updateTaskStatus = async (req, res) => {
 
 module.exports = {
   getTrainerDashboard,
+  getTrainerProjectOnboardingSummary,
   getTrainerProfile,
   getTrainerProjects,
   getTrainerClientProjects,

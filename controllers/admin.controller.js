@@ -10,6 +10,7 @@ const Task = require("../models/task.model");
 const ContentCreatorContract = require("../models/contentCreatorContract.model");
 const ContentCreatorTask = require("../models/contentCreatorTask.model");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
+const ProjectOnboardingTarget = require("../models/projectOnboardingTarget.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const {
   getProjectUploadProductivity,
@@ -19,6 +20,10 @@ const {
   isValidDateOnly,
   getClientProjectDailyTaskReport,
 } = require("../utils/clientProjectDailyTaskReport");
+const {
+  getProjectOnboardingSummary,
+  isValidMonth,
+} = require("../utils/projectOnboardingTarget");
 
 const loginStaffRole = async (req, res, expectedRole) => {
   try {
@@ -683,6 +688,7 @@ const getAdminDashboard = async (req, res) => {
       totalTrainerProjects,
       totalClientProjects,
       completedClientProjects,
+      projectOnboarding,
     ] =
       await Promise.all([
         User.countDocuments({ role: "hr" }),
@@ -692,6 +698,7 @@ const getAdminDashboard = async (req, res) => {
         Project.countDocuments(),
         ClientProject.countDocuments(),
         ClientProject.countDocuments({ completionPercentage: { $gte: 100 } }),
+        getProjectOnboardingSummary(),
       ]);
 
     const departmentsConfig = [
@@ -742,12 +749,92 @@ const getAdminDashboard = async (req, res) => {
           completedClientProjects,
           totalTrainerProjects,
         },
+        projectOnboarding,
         departmentOverview,
         systemActivity,
       },
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const setAdminProjectOnboardingTarget = async (req, res) => {
+  try {
+    const { month } = req.params;
+    const { targetProjects } = req.body || {};
+    if (!isValidMonth(month)) {
+      return res.status(400).json({
+        success: false,
+        message: "month must be in YYYY-MM format",
+      });
+    }
+    if (!Number.isInteger(targetProjects) || targetProjects < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "targetProjects must be a positive whole number",
+      });
+    }
+
+    const existingTarget = await ProjectOnboardingTarget.exists({ month });
+    const target = await ProjectOnboardingTarget.findOneAndUpdate(
+      { month },
+      {
+        $set: {
+          targetProjects,
+          updatedBy: req.user.userId,
+        },
+        $setOnInsert: {
+          createdBy: req.user.userId,
+        },
+      },
+      { new: true, upsert: true, runValidators: true },
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: existingTarget
+        ? "Monthly project target updated"
+        : "Monthly project target created",
+      data: target,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getAdminProjectOnboardingSummary = async (req, res) => {
+  try {
+    const { month, date } = req.query;
+    if (month !== undefined && !isValidMonth(month)) {
+      return res.status(400).json({
+        success: false,
+        message: "month must be in YYYY-MM format",
+      });
+    }
+    if (date !== undefined && !isValidDateOnly(date)) {
+      return res.status(400).json({
+        success: false,
+        message: "date must be a valid YYYY-MM-DD date",
+      });
+    }
+    if (month && date && date.slice(0, 7) !== month) {
+      return res.status(400).json({
+        success: false,
+        message: "date must belong to the selected month",
+      });
+    }
+
+    const data = await getProjectOnboardingSummary({ month, date });
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -1222,6 +1309,42 @@ const getAllWorkTasks = async (req, res) => {
   }
 };
 
+const deleteAllWorkTasks = async (req, res) => {
+  try {
+    if ((req.body || {}).confirm !== "DELETE_ALL_WORK_TASKS") {
+      return res.status(400).json({
+        success: false,
+        message:
+          'Send confirm: "DELETE_ALL_WORK_TASKS" to permanently delete all work-task data',
+      });
+    }
+
+    const creatorTaskIds = await ContentCreatorTask.distinct("_id");
+    const deletedCreatorVideos = creatorTaskIds.length
+      ? await ContentCreatorVideo.deleteMany({
+          taskId: { $in: creatorTaskIds },
+        })
+      : { deletedCount: 0 };
+    const deletedCreatorTasks = await ContentCreatorTask.deleteMany({});
+    const deletedEmployeeTasks = await Task.deleteMany({});
+
+    return res.status(200).json({
+      success: true,
+      message: "All work-task data deleted successfully",
+      deleted: {
+        employeeTasks: deletedEmployeeTasks.deletedCount,
+        creatorTasks: deletedCreatorTasks.deletedCount,
+        creatorVideoSubmissions: deletedCreatorVideos.deletedCount,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const deleteWorkTask = async (req, res) => {
   try {
     const { taskType, taskId } = req.params;
@@ -1436,6 +1559,8 @@ module.exports = {
   deleteContentCreator,
   getAllUsers,
   getAdminDashboard,
+  setAdminProjectOnboardingTarget,
+  getAdminProjectOnboardingSummary,
   getAdminProjectProductivityEmployees,
   getAdminEmployeeProjectProductivity,
   getAdminEmployeeDailyProjectTasks,
@@ -1447,6 +1572,7 @@ module.exports = {
   getAllEmployeeTasks,
   getWorkTaskUsers,
   getAllWorkTasks,
+  deleteAllWorkTasks,
   deleteWorkTask,
   updateTaskStatus,
   deleteEmployee,

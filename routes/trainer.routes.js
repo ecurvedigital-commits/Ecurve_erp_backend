@@ -1,6 +1,7 @@
 const express = require("express");
 const {
   getTrainerDashboard,
+  getTrainerProjectOnboardingSummary,
   getTrainerProfile,
   getTrainerProjects,
   getTrainerClientProjects,
@@ -66,6 +67,11 @@ const router = express.Router();
 router.use(authMiddleware, authorizeRoles("trainer", "admin"));
 
 router.get("/dashboard", getTrainerDashboard);
+router.get(
+  "/project-onboarding-targets/summary",
+  authorizeRoles("trainer"),
+  getTrainerProjectOnboardingSummary,
+);
 router.get("/profile", getTrainerProfile);
 router.get("/projects", getTrainerProjects);
 router.get(

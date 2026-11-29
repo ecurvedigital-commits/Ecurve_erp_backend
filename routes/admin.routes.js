@@ -23,6 +23,8 @@ const {
   deleteContentCreator,
   getAllUsers,
   getAdminDashboard,
+  setAdminProjectOnboardingTarget,
+  getAdminProjectOnboardingSummary,
   getAdminProjectProductivityEmployees,
   getAdminEmployeeProjectProductivity,
   getAdminEmployeeDailyProjectTasks,
@@ -34,6 +36,7 @@ const {
   getAllEmployeeTasks,
   getWorkTaskUsers,
   getAllWorkTasks,
+  deleteAllWorkTasks,
   deleteWorkTask,
   updateTaskStatus,
   deleteEmployee,
@@ -74,6 +77,7 @@ const isAdmin = authorizeRoles("admin");
 
 router.get("/work-task-users", isAdmin, getWorkTaskUsers);
 router.get("/work-tasks", isAdmin, getAllWorkTasks);
+router.delete("/work-tasks", isAdmin, deleteAllWorkTasks);
 router.delete("/work-tasks/:taskType/:taskId", isAdmin, deleteWorkTask);
 
 router.put("/employee-tasks/:taskId/status", isAdmin, updateTaskStatus);
@@ -175,6 +179,16 @@ router.patch(
 router.delete("/content-creators/:userId", isAdmin, deleteContentCreator);
 router.get("/users", isAdmin, getAllUsers);
 router.get("/dashboard", isAdmin, getAdminDashboard);
+router.put(
+  "/project-onboarding-targets/:month",
+  isAdmin,
+  setAdminProjectOnboardingTarget,
+);
+router.get(
+  "/project-onboarding-targets/summary",
+  isAdmin,
+  getAdminProjectOnboardingSummary,
+);
 router.get(
   "/project-upload-productivity/employees",
   isAdmin,
