@@ -44,36 +44,62 @@ const getApprovedLeaveByDay = (leaves, year, monthIndex) => {
 };
 
 const canViewHrmsReport = (role) =>
-  ["admin", "hr", "employee"].includes(role);
+  ["admin", "hr", "trainer", "employee"].includes(role);
+
+const canTrainerViewHrmsUser = async (trainerId, userId) => {
+  const user = await User.findById(userId).select("_id role").lean();
+  return Boolean(
+    user &&
+      (user.role === "employee" ||
+        (user.role === "trainer" &&
+          user._id.toString() === trainerId.toString())),
+  );
+};
 
 const getHrmsEmployees = async (req, res) => {
   try {
-    if (!["admin", "hr"].includes(req.user.role)) {
+    if (!["admin", "hr", "trainer"].includes(req.user.role)) {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
 
-    const [employees, attendanceUserIds] = await Promise.all([
-      User.find({ role: { $ne: "admin" } })
+    const canViewPayroll = req.user.role !== "trainer";
+    const employeeFilter =
+      req.user.role === "trainer"
+        ? {
+            $or: [
+              { role: "employee" },
+              { _id: req.user.userId, role: "trainer" },
+            ],
+          }
+        : { role: { $ne: "admin" } };
+    const [employees, attendanceUserIds, existingUserIds] = await Promise.all([
+      User.find(employeeFilter)
         .select("name email role department employeeId isActive")
         .lean(),
       Attendance.distinct("userId", { userId: { $ne: null } }),
+      User.distinct("_id"),
     ]);
-    const employeeIds = new Set(
-      employees.map((employee) => employee._id.toString()),
+    const existingIds = new Set(
+      existingUserIds.map((userId) => userId.toString()),
     );
-    const archivedEmployees = attendanceUserIds
-      .filter((userId) => !employeeIds.has(userId.toString()))
-      .map((userId) => ({
-        _id: userId,
-        name: "Deleted Employee",
-        role: "employee",
-        department: "Unknown",
-        employeeId: null,
-        isActive: false,
-      }));
+    const archivedEmployees =
+      req.user.role === "trainer"
+        ? []
+        : attendanceUserIds
+            .filter((userId) => !existingIds.has(userId.toString()))
+            .map((userId) => ({
+              _id: userId,
+              name: "Deleted Employee",
+              role: "employee",
+              department: "Unknown",
+              employeeId: null,
+              isActive: false,
+            }));
     const allEmployees = [...employees, ...archivedEmployees];
     const userIds = allEmployees.map((emp) => emp._id);
-    const salaries = await Salary.find({ userId: { $in: userIds } }).lean();
+    const salaries = canViewPayroll
+      ? await Salary.find({ userId: { $in: userIds } }).lean()
+      : [];
 
     const salaryMap = new Map();
     salaries.forEach((s) => salaryMap.set(s.userId.toString(), s.amount));
@@ -85,19 +111,27 @@ const getHrmsEmployees = async (req, res) => {
           ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
           : nameParts[0].slice(0, 2).toUpperCase();
 
-      return {
+      const employeeData = {
         _id: emp._id,
         id: emp.employeeId || emp._id.toString().slice(-6).toUpperCase(),
         name: emp.name,
         role: emp.role || "Employee",
         department: emp.department || "General",
         avatar,
-        baseSalary: salaryMap.get(emp._id.toString()) || 0,
         isActive: emp.isActive !== false,
       };
+      if (canViewPayroll) {
+        employeeData.baseSalary = salaryMap.get(emp._id.toString()) || 0;
+      }
+      return employeeData;
     });
 
-    res.status(200).json({ success: true, count: data.length, data });
+    res.status(200).json({
+      success: true,
+      payrollVisible: canViewPayroll,
+      count: data.length,
+      data,
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -127,6 +161,15 @@ const getHrmsMonthlyReport = async (req, res) => {
         message: "userId must be a valid ID",
       });
     }
+    if (
+      req.user.role === "trainer" &&
+      !(await canTrainerViewHrmsUser(req.user.userId, userId))
+    ) {
+      return res.status(404).json({
+        success: false,
+        message: "Employee not found",
+      });
+    }
 
     const monthIndex =
       typeof month === "string" && isNaN(month)
@@ -152,11 +195,12 @@ const getHrmsMonthlyReport = async (req, res) => {
     const firstDayIndex = new Date(yearNum, monthIndex, 1).getDay();
     const nextMonthStart = new Date(Date.UTC(yearNum, monthIndex + 1, 1));
 
+    const canViewPayroll = req.user.role !== "trainer";
     const [foundUser, salaryDoc, attendances, monthLeaves] = await Promise.all([
       User.findById(userId)
         .select("name email role department employeeId createdAt")
         .lean(),
-      Salary.findOne({ userId }).lean(),
+      canViewPayroll ? Salary.findOne({ userId }).lean() : null,
       Attendance.find({
         userId,
         year: yearNum,
@@ -338,55 +382,67 @@ const getHrmsMonthlyReport = async (req, res) => {
         ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
         : nameParts[0].slice(0, 2).toUpperCase();
 
-    res.status(200).json({
-      success: true,
-      data: {
-        employee: {
-          _id: user._id,
-          id: user.employeeId || user._id.toString().slice(-6).toUpperCase(),
-          name: user.name,
-          role: user.role || "Employee",
-          department: user.department || "General",
-          avatar,
-          baseSalary,
-        },
-        meta: {
-          month: monthName,
-          monthIndex,
-          year: yearNum,
-          daysInMonth,
-          firstDayIndex,
-        },
-        summary: {
-          workingDays: workingDaysCount,
-          weekends: weekendsCount,
-          punchInCount,
-          punchOutCount,
-          present: presentCount,
-          absent: absentCount,
-          unapprovedAbsenceDays: absentCount,
-          halfDay: halfDayCount,
-          leaves: leavesCount,
-          paidCasualLeaveDays,
-          unpaidLeaveDays,
-          sundayDeductionTriggered: sundayDeductionDays > 0,
-          sundayDeductionDays,
-        },
-        leaveQuota,
-        salary: {
-          base: baseSalary,
-          perDayRate: Math.round(perDayRate),
-          payableDays,
-          totalEarnedSalary,
-          deduction,
-          regularDeduction,
-          sundayDeduction,
-          paidCasualLeaveDays,
-        },
-        attendanceRecords,
-        calendar,
+    const employeeData = {
+      _id: user._id,
+      id: user.employeeId || user._id.toString().slice(-6).toUpperCase(),
+      name: user.name,
+      role: user.role || "Employee",
+      department: user.department || "General",
+      avatar,
+    };
+    if (canViewPayroll) {
+      employeeData.baseSalary = baseSalary;
+    }
+
+    const reportSummary = {
+      workingDays: workingDaysCount,
+      weekends: weekendsCount,
+      punchInCount,
+      punchOutCount,
+      present: presentCount,
+      absent: absentCount,
+      unapprovedAbsenceDays: absentCount,
+      halfDay: halfDayCount,
+      leaves: leavesCount,
+      paidCasualLeaveDays,
+      unpaidLeaveDays,
+    };
+    if (canViewPayroll) {
+      Object.assign(reportSummary, {
+        sundayDeductionTriggered: sundayDeductionDays > 0,
+        sundayDeductionDays,
+      });
+    }
+
+    const reportData = {
+      employee: employeeData,
+      meta: {
+        month: monthName,
+        monthIndex,
+        year: yearNum,
+        daysInMonth,
+        firstDayIndex,
       },
-    });
+      summary: reportSummary,
+      leaveQuota,
+      attendanceRecords,
+      calendar,
+      payrollVisible: canViewPayroll,
+    };
+    if (canViewPayroll) {
+      reportData.salary = {
+        base: baseSalary,
+        perDayRate: Math.round(perDayRate),
+        payableDays,
+        totalEarnedSalary,
+        deduction,
+        regularDeduction,
+        sundayDeduction,
+        paidCasualLeaveDays,
+      };
+    }
+
+    res.status(200).json({ success: true, data: reportData });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -414,6 +470,15 @@ const getHrmsYearlyReport = async (req, res) => {
         message: "userId must be a valid ID",
       });
     }
+    if (
+      req.user.role === "trainer" &&
+      !(await canTrainerViewHrmsUser(req.user.userId, userId))
+    ) {
+      return res.status(404).json({
+        success: false,
+        message: "Employee not found",
+      });
+    }
 
     const yearNum = Number(year);
     if (!Number.isInteger(yearNum) || yearNum < 1900 || yearNum > 9999) {
@@ -425,12 +490,13 @@ const getHrmsYearlyReport = async (req, res) => {
 
     const nextYearStart = new Date(Date.UTC(yearNum + 1, 0, 1));
 
+    const canViewPayroll = req.user.role !== "trainer";
     const [foundUser, salaryDoc, yearlyAttendances, yearlyLeaves] =
       await Promise.all([
       User.findById(userId)
         .select("name email role department employeeId createdAt")
         .lean(),
-      Salary.findOne({ userId }).lean(),
+      canViewPayroll ? Salary.findOne({ userId }).lean() : null,
       Attendance.find({
         userId,
         year: yearNum,
@@ -601,7 +667,7 @@ const getHrmsYearlyReport = async (req, res) => {
         user.createdAt,
       );
 
-      return {
+      const monthReport = {
         month: mName,
         monthIndex: mIdx,
         daysInMonth,
@@ -616,15 +682,20 @@ const getHrmsYearlyReport = async (req, res) => {
         punchInCount,
         punchOutCount,
         attendanceRecords,
-        payableDays,
-        earnedSalary,
-        deduction,
-        regularDeduction,
-        sundayDeduction,
-        sundayDeductionDays,
-        sundayDeductionTriggered: sundayDeductionDays > 0,
         leaveQuota,
       };
+      if (canViewPayroll) {
+        Object.assign(monthReport, {
+          payableDays,
+          earnedSalary,
+          deduction,
+          regularDeduction,
+          sundayDeduction,
+          sundayDeductionDays,
+          sundayDeductionTriggered: sundayDeductionDays > 0,
+        });
+      }
+      return monthReport;
     });
 
     const nameParts = (user.name || "E").trim().split(" ");
@@ -633,31 +704,42 @@ const getHrmsYearlyReport = async (req, res) => {
         ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
         : nameParts[0].slice(0, 2).toUpperCase();
 
+    const employeeData = {
+      _id: user._id,
+      id: user.employeeId || user._id.toString().slice(-6).toUpperCase(),
+      name: user.name,
+      role: user.role || "Employee",
+      department: user.department || "General",
+      avatar,
+    };
+    if (canViewPayroll) {
+      employeeData.baseSalary = baseSalary;
+    }
+
+    const yearSummary = {
+      totalYearPresent,
+      totalYearAbsent,
+      totalYearHalfDays,
+      totalYearLeaves,
+      totalYearPaidCasualLeaveDays,
+      totalYearPunchIns,
+      totalYearPunchOuts,
+    };
+    if (canViewPayroll) {
+      Object.assign(yearSummary, {
+        totalYearSalary,
+        totalYearSundayDeduction,
+        totalYearSundayDeductionDays,
+      });
+    }
+
     res.status(200).json({
       success: true,
       data: {
-        employee: {
-          _id: user._id,
-          id: user.employeeId || user._id.toString().slice(-6).toUpperCase(),
-          name: user.name,
-          role: user.role || "Employee",
-          department: user.department || "General",
-          avatar,
-          baseSalary,
-        },
+        employee: employeeData,
         year: yearNum,
-        yearSummary: {
-          totalYearSalary,
-          totalYearPresent,
-          totalYearAbsent,
-          totalYearHalfDays,
-          totalYearLeaves,
-          totalYearPaidCasualLeaveDays,
-          totalYearSundayDeduction,
-          totalYearSundayDeductionDays,
-          totalYearPunchIns,
-          totalYearPunchOuts,
-        },
+        payrollVisible: canViewPayroll,
+        yearSummary,
         months: monthlyBreakdown,
       },
     });
