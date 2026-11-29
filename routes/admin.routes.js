@@ -25,6 +25,7 @@ const {
   getAdminDashboard,
   getAdminProjectProductivityEmployees,
   getAdminEmployeeProjectProductivity,
+  getAdminEmployeeDailyProjectTasks,
   getAllTrainers,
   assignProjectToTrainer,
   getAllProjects,
@@ -183,6 +184,11 @@ router.get(
   "/project-upload-productivity/employees/:employeeId",
   isAdmin,
   getAdminEmployeeProjectProductivity,
+);
+router.get(
+  "/client-project-task-daily-report",
+  isAdmin,
+  getAdminEmployeeDailyProjectTasks,
 );
 router.get("/trainers", isAdmin, getAllTrainers);
 router.post(

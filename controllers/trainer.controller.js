@@ -9,6 +9,10 @@ const EmployeeProjectTask = require("../models/employeeProjectTask.model");
 const {
   getProjectUploadProductivity,
 } = require("../utils/projectUploadProductivity");
+const {
+  getIndiaDate,
+  getClientProjectDailyTaskReport,
+} = require("../utils/clientProjectDailyTaskReport");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
@@ -634,6 +638,54 @@ const getEmployeeClientProjectTaskUploads = async (req, res) => {
       date,
       totalTasks: tasks.length,
       projects,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getTrainerEmployeeDailyProjectTasks = async (req, res) => {
+  try {
+    const { employeeId } = req.query;
+    const date = req.query.date === undefined ? getIndiaDate() : req.query.date;
+    if (!mongoose.isValidObjectId(employeeId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid employeeId is required",
+      });
+    }
+    if (!isValidDateOnly(date)) {
+      return res.status(400).json({
+        success: false,
+        message: "date must be a valid YYYY-MM-DD date",
+      });
+    }
+
+    const employee = await User.findOne({
+      _id: employeeId,
+      role: "employee",
+      isActive: { $ne: false },
+    }).select("_id name email designation department profilePhoto");
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        message: "Active employee not found",
+      });
+    }
+
+    const report = await getClientProjectDailyTaskReport({
+      employeeId: employee._id,
+      trainerId: req.user.userId,
+      date,
+    });
+
+    return res.status(200).json({
+      success: true,
+      ...report,
+      employee,
     });
   } catch (error) {
     return res.status(500).json({
@@ -1305,6 +1357,7 @@ module.exports = {
   getClientProjectAssignmentTasks,
   getClientProjectAssignmentEmployees,
   getEmployeeClientProjectTaskUploads,
+  getTrainerEmployeeDailyProjectTasks,
   deleteEmployeeClientProjectTaskUpload,
   createTrainerProject,
   createTrainerTask,

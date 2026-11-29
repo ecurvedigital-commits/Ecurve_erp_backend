@@ -59,6 +59,12 @@ Returns all active employees for the trainer's employee selector.
 
 Returns that employee's uploads for the selected date, grouped by client project. Each project includes `taskCount`, uploaded task details, and a summary message. Results are scoped to the signed-in trainer's assignments. If there are no uploads, the response has `totalTasks: 0`, an empty `projects` array, and a `No tasks found` message.
 
+## Trainer: daily project-task report including projects with no uploads
+
+`GET /api/trainer/client-project-task-daily-report?employeeId=<employeeId>&date=YYYY-MM-DD`
+
+Returns all client projects assigned by the signed-in trainer to the selected employee for that date (defaults to today in India time). Each project includes task details, assigned team members, task count, and upload status. `noTaskProjects` lists assigned projects with no upload that day and their team members.
+
 ## Trainer: delete an employee upload
 
 `DELETE /api/trainer/client-project-task-uploads/:taskId`

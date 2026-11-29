@@ -9,6 +9,7 @@ const {
   getClientProjectAssignmentTasks,
   getClientProjectAssignmentEmployees,
   getEmployeeClientProjectTaskUploads,
+  getTrainerEmployeeDailyProjectTasks,
   deleteEmployeeClientProjectTaskUpload,
   createTrainerProject,
   createTrainerTask,
@@ -96,6 +97,11 @@ router.get(
   "/client-project-task-uploads",
   authorizeRoles("trainer"),
   getEmployeeClientProjectTaskUploads,
+);
+router.get(
+  "/client-project-task-daily-report",
+  authorizeRoles("trainer"),
+  getTrainerEmployeeDailyProjectTasks,
 );
 router.delete(
   "/client-project-task-uploads/:taskId",

@@ -14,6 +14,11 @@ const { uploadToCloudinary } = require("../config/cloudinary");
 const {
   getProjectUploadProductivity,
 } = require("../utils/projectUploadProductivity");
+const {
+  getIndiaDate,
+  isValidDateOnly,
+  getClientProjectDailyTaskReport,
+} = require("../utils/clientProjectDailyTaskReport");
 
 const loginStaffRole = async (req, res, expectedRole) => {
   try {
@@ -815,6 +820,52 @@ const getAdminEmployeeProjectProductivity = async (req, res) => {
   }
 };
 
+const getAdminEmployeeDailyProjectTasks = async (req, res) => {
+  try {
+    const { employeeId } = req.query;
+    const date = req.query.date === undefined ? getIndiaDate() : req.query.date;
+    if (!mongoose.isValidObjectId(employeeId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid employeeId is required",
+      });
+    }
+    if (!isValidDateOnly(date)) {
+      return res.status(400).json({
+        success: false,
+        message: "date must be a valid YYYY-MM-DD date",
+      });
+    }
+
+    const employee = await User.findOne({
+      _id: employeeId,
+      role: "employee",
+    }).select("_id name email designation department profilePhoto isActive");
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        message: "Employee not found",
+      });
+    }
+
+    const report = await getClientProjectDailyTaskReport({
+      employeeId: employee._id,
+      date,
+    });
+
+    return res.status(200).json({
+      success: true,
+      ...report,
+      employee,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getAllTrainers = async (req, res) => {
   try {
     const trainers = await User.find({ role: "trainer" }).select(
@@ -1387,6 +1438,7 @@ module.exports = {
   getAdminDashboard,
   getAdminProjectProductivityEmployees,
   getAdminEmployeeProjectProductivity,
+  getAdminEmployeeDailyProjectTasks,
   getAllTrainers,
   assignProjectToTrainer,
   getAllProjects,
