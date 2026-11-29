@@ -2,6 +2,11 @@ const express = require("express");
 const {
   createActiveClientProject,
   getAllActiveClients,
+  getActiveClientOptions,
+  createActiveClientPromise,
+  getActiveClientPromises,
+  updateActiveClientPromise,
+  deleteActiveClientPromise,
   getEmployeeAssignedProjects,
   submitDailyResponsibility,
   deleteActiveClientProject,
@@ -15,6 +20,31 @@ const router = express.Router();
 router.use(authMiddleware);
 
 router.post("/assign", authorizeRoles("admin"), createActiveClientProject);
+router.get(
+  "/admin-list",
+  authorizeRoles("admin"),
+  getActiveClientOptions,
+);
+router.post(
+  "/:id/promises",
+  authorizeRoles("admin"),
+  createActiveClientPromise,
+);
+router.get(
+  "/:id/promises",
+  authorizeRoles("admin"),
+  getActiveClientPromises,
+);
+router.patch(
+  "/:id/promises/:promiseId",
+  authorizeRoles("admin"),
+  updateActiveClientPromise,
+);
+router.delete(
+  "/:id/promises/:promiseId",
+  authorizeRoles("admin"),
+  deleteActiveClientPromise,
+);
 router.get("/all", authorizeRoles("admin", "hr"), getAllActiveClients);
 router.delete("/:id", authorizeRoles("admin"), deleteActiveClientProject);
 

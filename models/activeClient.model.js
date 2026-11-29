@@ -11,6 +11,17 @@ const taskSchema = new mongoose.Schema({
   },
 });
 
+const promiseSchema = new mongoose.Schema({
+  promise: { type: String, required: true, trim: true },
+  lastDate: { type: String, required: true },
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    required: true,
+  },
+  createdAt: { type: Date, default: Date.now },
+});
+
 const activeClientSchema = new mongoose.Schema(
   {
     clientProjectId: {
@@ -23,6 +34,7 @@ const activeClientSchema = new mongoose.Schema(
     description: { type: String },
     monthYear: { type: String, required: true },
     tasks: [taskSchema],
+    promises: [promiseSchema],
     submissions: [
       {
         employeeId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

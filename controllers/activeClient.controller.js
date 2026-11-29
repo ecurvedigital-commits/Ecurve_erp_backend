@@ -188,6 +188,238 @@ const getAllActiveClients = async (req, res) => {
   }
 };
 
+const getActiveClientOptions = async (req, res) => {
+  try {
+    const clients = await ActiveClient.find()
+      .select("clientName projectName monthYear promises")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      data: clients,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const createActiveClientPromise = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { promise, lastDate } = req.body || {};
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid active client ID is required",
+      });
+    }
+
+    if (typeof promise !== "string" || !promise.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Promise text is required",
+      });
+    }
+
+    if (!isValidDateOnly(lastDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "lastDate must be a valid YYYY-MM-DD date",
+      });
+    }
+
+    const client = await ActiveClient.findById(id);
+    if (!client) {
+      return res.status(404).json({
+        success: false,
+        message: "Active client not found",
+      });
+    }
+
+    client.promises.push({
+      promise: promise.trim(),
+      lastDate,
+      createdBy: req.user.userId,
+    });
+    await client.save();
+
+    return res.status(201).json({
+      success: true,
+      message: "Promise created successfully",
+      data: {
+        activeClientId: client._id,
+        clientName: client.clientName,
+        projectName: client.projectName,
+        promise: client.promises[client.promises.length - 1],
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getActiveClientPromises = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid active client ID is required",
+      });
+    }
+
+    const client = await ActiveClient.findById(id)
+      .select("clientName projectName promises")
+      .populate("promises.createdBy", "name email");
+    if (!client) {
+      return res.status(404).json({
+        success: false,
+        message: "Active client not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        activeClientId: client._id,
+        clientName: client.clientName,
+        projectName: client.projectName,
+        promises: client.promises,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const updateActiveClientPromise = async (req, res) => {
+  try {
+    const { id, promiseId } = req.params;
+    const { promise, lastDate } = req.body || {};
+
+    if (
+      !mongoose.isValidObjectId(id) ||
+      !mongoose.isValidObjectId(promiseId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid active client ID and promise ID are required",
+      });
+    }
+
+    if (promise === undefined && lastDate === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: "At least one of promise or lastDate is required",
+      });
+    }
+
+    if (
+      promise !== undefined &&
+      (typeof promise !== "string" || !promise.trim())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Promise text must be a non-empty string",
+      });
+    }
+
+    if (lastDate !== undefined && !isValidDateOnly(lastDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "lastDate must be a valid YYYY-MM-DD date",
+      });
+    }
+
+    const client = await ActiveClient.findById(id);
+    if (!client) {
+      return res.status(404).json({
+        success: false,
+        message: "Active client not found",
+      });
+    }
+
+    const clientPromise = client.promises.id(promiseId);
+    if (!clientPromise) {
+      return res.status(404).json({
+        success: false,
+        message: "Promise not found for this active client",
+      });
+    }
+
+    if (promise !== undefined) clientPromise.promise = promise.trim();
+    if (lastDate !== undefined) clientPromise.lastDate = lastDate;
+    await client.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Promise updated successfully",
+      data: clientPromise,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const deleteActiveClientPromise = async (req, res) => {
+  try {
+    const { id, promiseId } = req.params;
+    if (
+      !mongoose.isValidObjectId(id) ||
+      !mongoose.isValidObjectId(promiseId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid active client ID and promise ID are required",
+      });
+    }
+
+    const client = await ActiveClient.findById(id);
+    if (!client) {
+      return res.status(404).json({
+        success: false,
+        message: "Active client not found",
+      });
+    }
+
+    const clientPromise = client.promises.id(promiseId);
+    if (!clientPromise) {
+      return res.status(404).json({
+        success: false,
+        message: "Promise not found for this active client",
+      });
+    }
+
+    client.promises.pull(promiseId);
+    await client.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Promise deleted successfully",
+      data: { promiseId },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getEmployeeAssignedProjects = async (req, res) => {
   try {
     const userId = req.user.userId;
@@ -312,6 +544,11 @@ const deleteActiveClientProject = async (req, res) => {
 module.exports = {
   createActiveClientProject,
   getAllActiveClients,
+  getActiveClientOptions,
+  createActiveClientPromise,
+  getActiveClientPromises,
+  updateActiveClientPromise,
+  deleteActiveClientPromise,
   getEmployeeAssignedProjects,
   submitDailyResponsibility,
   deleteActiveClientProject,
