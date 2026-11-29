@@ -8,6 +8,12 @@ These endpoints require an authenticated active employee bearer token.
 
 Returns projects assigned to the signed-in employee, including project name, status, deadline, and trainer details.
 
+## List assigned client projects
+
+`GET /api/employee/client-projects`
+
+Returns active-client project assignments with client name, project name, and assigning trainer.
+
 ## List assigned tasks
 
 `GET /api/employee/tasks`

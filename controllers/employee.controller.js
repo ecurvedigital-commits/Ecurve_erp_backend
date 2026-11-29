@@ -5,6 +5,7 @@ const User = require("../models/user.model");
 const Leave = require("../models/leave.model");
 const Task = require("../models/task.model");
 const Project = require("../models/project.model");
+const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
 const Salary = require("../models/salary");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const {
@@ -658,6 +659,28 @@ const getMyProjects = async (req, res) => {
   }
 };
 
+const getMyClientProjects = async (req, res) => {
+  try {
+    const assignments = await ClientProjectAssignment.find({
+      employeeId: req.user.userId,
+    })
+      .populate("clientProjectId", "clientName projectName completionPercentage")
+      .populate("trainerId", "name email designation profilePhoto")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      total: assignments.length,
+      assignments,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   loginEmployee,
   getEmployeeTaskSubmissions,
@@ -669,4 +692,5 @@ module.exports = {
   uploadTask,
   getMyTasks,
   getMyProjects,
+  getMyClientProjects,
 };

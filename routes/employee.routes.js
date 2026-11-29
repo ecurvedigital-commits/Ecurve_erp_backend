@@ -10,6 +10,7 @@ const {
   uploadTask,
   getMyTasks,
   getMyProjects,
+  getMyClientProjects,
 } = require("../controllers/employee.controller");
 const {
   getMyNotifications,
@@ -35,6 +36,11 @@ router.get("/profile", getEmployeeProfile);
 router.get("/salary", getMySalary);
 router.get("/task-submissions", getEmployeeTaskSubmissions);
 router.get("/projects", authorizeRoles("employee"), getMyProjects);
+router.get(
+  "/client-projects",
+  authorizeRoles("employee"),
+  getMyClientProjects,
+);
 router.get(
   "/notifications",
   authorizeRoles("employee"),

@@ -17,6 +17,11 @@ const notificationSchema = new mongoose.Schema(
       ref: "Project",
       default: null,
     },
+    clientProjectId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ClientProject",
+      default: null,
+    },
     taskId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Task",

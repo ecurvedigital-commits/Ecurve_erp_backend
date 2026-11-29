@@ -14,6 +14,33 @@ Returns the trainer's projects, including project name, status, deadline, and as
 
 Returns active employees.
 
+## Trainer: list active client projects
+
+`GET /api/trainer/client-projects`
+
+Returns selectable client projects that are not marked 100% complete.
+
+## Trainer: assign a client project to an employee
+
+`POST /api/trainer/client-project-assignments`
+
+Request body:
+
+```json
+{
+  "clientProjectId": "<clientProjectId>",
+  "employeeId": "<employeeId>"
+}
+```
+
+The employee receives a project-assigned notification. A project can be assigned to different employees, but cannot be assigned twice to the same employee.
+
+## Trainer: see assigned projects and employees
+
+`GET /api/trainer/client-project-assignments`
+
+Returns the trainer's assignments with populated client/project and employee details.
+
 ## Trainer: assign a project to employees
 
 `POST /api/trainer/projects/:projectId/assign-employees`

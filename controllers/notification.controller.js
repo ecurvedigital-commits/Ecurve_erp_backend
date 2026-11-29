@@ -13,6 +13,7 @@ const getMyNotifications = async (req, res) => {
       Notification.find(filter)
         .populate("senderId", "name email role profilePhoto")
         .populate("projectId", "projectName deadline status")
+        .populate("clientProjectId", "clientName projectName completionPercentage")
         .populate("taskId", "title projectName dueDate status")
         .sort({ createdAt: -1 }),
       Notification.countDocuments({ ...filter, readAt: null }),
@@ -54,6 +55,7 @@ const markNotificationAsRead = async (req, res) => {
     )
       .populate("senderId", "name email role profilePhoto")
       .populate("projectId", "projectName deadline status")
+      .populate("clientProjectId", "clientName projectName completionPercentage")
       .populate("taskId", "title projectName dueDate status");
 
     if (!notification) {

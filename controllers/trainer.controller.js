@@ -3,6 +3,8 @@ const User = require("../models/user.model");
 const Project = require("../models/project.model");
 const Task = require("../models/task.model");
 const Notification = require("../models/notification.model");
+const ClientProject = require("../models/clientProject.model");
+const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
@@ -325,6 +327,154 @@ const getTrainerProjects = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getTrainerClientProjects = async (req, res) => {
+  try {
+    const projects = await ClientProject.find({
+      $or: [
+        { completionPercentage: { $lt: 100 } },
+        { completionPercentage: { $exists: false } },
+      ],
+    })
+      .select("clientName projectName completionPercentage")
+      .sort({ clientName: 1, projectName: 1 });
+
+    return res.status(200).json({
+      success: true,
+      total: projects.length,
+      projects,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const assignClientProjectToEmployee = async (req, res) => {
+  try {
+    const { clientProjectId, employeeId } = req.body || {};
+    if (
+      !mongoose.isValidObjectId(clientProjectId) ||
+      !mongoose.isValidObjectId(employeeId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid clientProjectId and employeeId are required",
+      });
+    }
+
+    const [clientProject, employee] = await Promise.all([
+      ClientProject.findById(clientProjectId),
+      User.findOne({
+        _id: employeeId,
+        role: "employee",
+        isActive: { $ne: false },
+      }),
+    ]);
+
+    if (!clientProject || clientProject.completionPercentage >= 100) {
+      return res.status(404).json({
+        success: false,
+        message: "Active client project not found",
+      });
+    }
+
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        message: "Active employee not found",
+      });
+    }
+
+    const existingAssignment = await ClientProjectAssignment.findOne({
+      clientProjectId: clientProject._id,
+      employeeId: employee._id,
+    });
+    if (existingAssignment) {
+      return res.status(409).json({
+        success: false,
+        message: "This project is already assigned to the selected employee",
+      });
+    }
+
+    let assignment;
+    try {
+      assignment = await ClientProjectAssignment.create({
+        clientProjectId: clientProject._id,
+        trainerId: req.user.userId,
+        employeeId: employee._id,
+      });
+    } catch (error) {
+      if (error.code === 11000) {
+        return res.status(409).json({
+          success: false,
+          message: "This project is already assigned to the selected employee",
+        });
+      }
+      throw error;
+    }
+
+    try {
+      await Notification.create({
+        recipientId: employee._id,
+        senderId: req.user.userId,
+        clientProjectId: clientProject._id,
+        type: "project_assigned",
+        title: "New project assigned",
+        message: `The project "${clientProject.projectName}" for client "${clientProject.clientName}" has been assigned to you.`,
+      });
+    } catch (error) {
+      return res.status(500).json({
+        success: false,
+        message:
+          "Project was assigned, but the employee notification could not be saved",
+        details: error.message,
+      });
+    }
+
+    const populatedAssignment = await ClientProjectAssignment.findById(
+      assignment._id,
+    )
+      .populate("clientProjectId", "clientName projectName completionPercentage")
+      .populate("employeeId", "name email designation department profilePhoto")
+      .populate("trainerId", "name email");
+
+    return res.status(201).json({
+      success: true,
+      message: "Project assigned to employee successfully",
+      data: populatedAssignment,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getTrainerClientProjectAssignments = async (req, res) => {
+  try {
+    const assignments = await ClientProjectAssignment.find({
+      trainerId: req.user.userId,
+    })
+      .populate("clientProjectId", "clientName projectName completionPercentage")
+      .populate("employeeId", "name email designation department profilePhoto")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      total: assignments.length,
+      assignments,
+    });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -882,6 +1032,9 @@ module.exports = {
   getTrainerDashboard,
   getTrainerProfile,
   getTrainerProjects,
+  getTrainerClientProjects,
+  assignClientProjectToEmployee,
+  getTrainerClientProjectAssignments,
   createTrainerProject,
   createTrainerTask,
   getTrainerProductivity,
