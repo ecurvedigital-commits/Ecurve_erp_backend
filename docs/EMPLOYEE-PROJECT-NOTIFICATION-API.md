@@ -12,7 +12,7 @@ Returns projects assigned to the signed-in employee, including project name, sta
 
 `GET /api/employee/client-projects`
 
-Returns active-client project assignments with client name, project name, and assigning trainer.
+Returns the signed-in employee's assigned client projects and `totalProjects`. Each assignment includes client/project names, the assigning trainer, `teamMembers` (other employees assigned to that project), and `teamSize` (including the signed-in employee).
 
 ## List assigned tasks
 

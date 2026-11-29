@@ -665,13 +665,54 @@ const getMyClientProjects = async (req, res) => {
       employeeId: req.user.userId,
     })
       .populate("clientProjectId", "clientName projectName completionPercentage")
+      .populate("employeeId", "name email designation department profilePhoto")
       .populate("trainerId", "name email designation profilePhoto")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const clientProjectIds = assignments
+      .map((assignment) => assignment.clientProjectId?._id)
+      .filter(Boolean);
+    const teammateAssignments = clientProjectIds.length
+      ? await ClientProjectAssignment.find({
+          clientProjectId: { $in: clientProjectIds },
+          employeeId: { $ne: req.user.userId },
+        })
+          .select("clientProjectId employeeId")
+          .populate(
+            "employeeId",
+            "name email designation department profilePhoto",
+          )
+          .lean()
+      : [];
+
+    const teammatesByProject = new Map();
+    for (const assignment of teammateAssignments) {
+      if (!assignment.employeeId) {
+        continue;
+      }
+
+      const projectId = assignment.clientProjectId.toString();
+      const teammates = teammatesByProject.get(projectId) || [];
+      teammates.push(assignment.employeeId);
+      teammatesByProject.set(projectId, teammates);
+    }
+
+    const projectsWithTeam = assignments.map((assignment) => {
+      const projectId = assignment.clientProjectId._id.toString();
+      const teamMembers = teammatesByProject.get(projectId) || [];
+      return {
+        ...assignment,
+        teamMembers,
+        teamSize: teamMembers.length + 1,
+      };
+    });
 
     return res.status(200).json({
       success: true,
-      total: assignments.length,
-      assignments,
+      total: projectsWithTeam.length,
+      totalProjects: projectsWithTeam.length,
+      assignments: projectsWithTeam,
     });
   } catch (error) {
     return res.status(500).json({
