@@ -11,10 +11,10 @@ const router = express.Router();
 
 router.use(authMiddleware);
 
-router.post("/add", authorizeRoles("admin"), saveClientProject);
+router.post("/add", authorizeRoles("admin", "trainer"), saveClientProject);
 router.get(
   "/list",
-  authorizeRoles("admin", "hr", "employee"),
+  authorizeRoles("admin", "hr", "employee", "trainer"),
   getClientProjectDropdown,
 );
 router.delete("/:id", authorizeRoles("admin"), deleteClientProject);

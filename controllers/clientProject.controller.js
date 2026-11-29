@@ -4,21 +4,25 @@ const mongoose = require("mongoose");
 
 const saveClientProject = async (req, res) => {
   try {
-    const { clientName, projectName } = req.body;
+    const { clientName, projectName } = req.body || {};
+    const normalizedClientName =
+      typeof clientName === "string" ? clientName.trim() : "";
+    const normalizedProjectName =
+      typeof projectName === "string" ? projectName.trim() : "";
 
-    if (!clientName || !projectName) {
+    if (!normalizedClientName || !normalizedProjectName) {
       return res.status(400).json({
         success: false,
-        message: "Client name and project name are required",
+        message: "Non-empty clientName and projectName are required",
       });
     }
 
     const newEntry = await ClientProject.create({
-      clientName,
-      projectName,
+      clientName: normalizedClientName,
+      projectName: normalizedProjectName,
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Client and project saved successfully",
       data: newEntry,
@@ -35,7 +39,7 @@ const getClientProjectDropdown = async (req, res) => {
   try {
     const list = await ClientProject.find({}, "clientName projectName");
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data: list,
     });
