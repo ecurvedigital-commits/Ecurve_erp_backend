@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const User = require("../models/user.model");
 const Project = require("../models/project.model");
 const Task = require("../models/task.model");
+const Notification = require("../models/notification.model");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
@@ -395,7 +396,10 @@ const getTrainerProductivity = async (req, res) => {
 
 const getEmployeesList = async (req, res) => {
   try {
-    const employees = await User.find({ role: "employee" })
+    const employees = await User.find({
+      role: "employee",
+      isActive: { $ne: false },
+    })
       .select("_id name email designation department profilePhoto")
       .sort({ name: 1 });
 
@@ -415,15 +419,21 @@ const getEmployeesList = async (req, res) => {
 const assignProjectToEmployees = async (req, res) => {
   try {
     const { projectId } = req.params;
-    const { employeeIds } = req.body;
+    const { employeeIds } = req.body || {};
 
-    if (!Array.isArray(employeeIds) || employeeIds.length === 0) {
+    if (
+      !mongoose.isValidObjectId(projectId) ||
+      !Array.isArray(employeeIds) ||
+      employeeIds.length === 0 ||
+      employeeIds.some((employeeId) => !mongoose.isValidObjectId(employeeId))
+    ) {
       return res.status(400).json({
         success: false,
-        message: "employeeIds must be a non-empty array of employee IDs",
+        message: "Valid projectId and a non-empty array of employee IDs are required",
       });
     }
 
+    const uniqueEmployeeIds = [...new Set(employeeIds.map(String))];
     const project = await Project.findOne({
       _id: projectId,
       trainerId: req.user.userId,
@@ -436,8 +446,50 @@ const assignProjectToEmployees = async (req, res) => {
       });
     }
 
-    project.assignedEmployees = [...new Set(employeeIds)];
+    const activeEmployees = await User.find({
+      _id: { $in: uniqueEmployeeIds },
+      role: "employee",
+      isActive: { $ne: false },
+    }).select("_id");
+
+    if (activeEmployees.length !== uniqueEmployeeIds.length) {
+      return res.status(404).json({
+        success: false,
+        message: "One or more selected employees are missing or inactive",
+      });
+    }
+
+    const previouslyAssignedIds = new Set(
+      project.assignedEmployees.map((employeeId) => employeeId.toString()),
+    );
+    const newlyAssignedEmployees = activeEmployees.filter(
+      (employee) => !previouslyAssignedIds.has(employee._id.toString()),
+    );
+
+    project.assignedEmployees = uniqueEmployeeIds;
     await project.save();
+
+    if (newlyAssignedEmployees.length > 0) {
+      try {
+        await Notification.insertMany(
+          newlyAssignedEmployees.map((employee) => ({
+            recipientId: employee._id,
+            senderId: req.user.userId,
+            projectId: project._id,
+            type: "project_assigned",
+            title: "New project assigned",
+            message: `The project "${project.projectName}" has been assigned to you.`,
+          })),
+        );
+      } catch (error) {
+        return res.status(500).json({
+          success: false,
+          message:
+            "Project was assigned, but employee notifications could not be saved",
+          details: error.message,
+        });
+      }
+    }
 
     const updatedProject = await Project.findById(projectId)
       .populate("assignedBy", "name email role")
@@ -453,6 +505,50 @@ const assignProjectToEmployees = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const updateTrainerProjectStatus = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const { status } = req.body || {};
+    const validStatuses = ["assigned", "in-progress", "completed"];
+
+    if (
+      !mongoose.isValidObjectId(projectId) ||
+      typeof status !== "string" ||
+      !validStatuses.includes(status.toLowerCase())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid project ID and status (assigned, in-progress, completed) are required",
+      });
+    }
+
+    const project = await Project.findOne({
+      _id: projectId,
+      trainerId: req.user.userId,
+    });
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found or not assigned to you",
+      });
+    }
+
+    project.status = status.toLowerCase();
+    await project.save();
+
+    return res.status(200).json({
+      success: true,
+      message: `Project marked as ${project.status}`,
+      project,
+    });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -750,6 +846,7 @@ module.exports = {
   getTrainerProductivity,
   getEmployeesList,
   assignProjectToEmployees,
+  updateTrainerProjectStatus,
   getTrainerDailyTasks,
   getTrainerTaskSubmissions,
   reviewTaskSubmission,

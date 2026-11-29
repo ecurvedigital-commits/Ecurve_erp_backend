@@ -1,0 +1,43 @@
+# Trainer Project API
+
+These endpoints require an authenticated trainer bearer token.
+
+## Trainer: list projects
+
+`GET /api/trainer/projects`
+
+Returns the trainer's projects, including project name, status, deadline, and assigned employees.
+
+## Trainer: list employees available for assignment
+
+`GET /api/trainer/employees`
+
+Returns active employees.
+
+## Trainer: assign a project to employees
+
+`POST /api/trainer/projects/:projectId/assign-employees`
+
+Request body:
+
+```json
+{
+  "employeeIds": ["<employeeId>"]
+}
+```
+
+The project is assigned to the listed employees. Each newly assigned employee receives a persisted project-assigned notification. Repeated assignments do not create duplicate notifications for employees already assigned to that project.
+
+## Trainer: update project status
+
+`PATCH /api/trainer/projects/:projectId/status`
+
+Request body:
+
+```json
+{
+  "status": "completed"
+}
+```
+
+Allowed statuses: `assigned`, `in-progress`, `completed`. The project list returns the updated status.

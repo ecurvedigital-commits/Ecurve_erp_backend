@@ -8,6 +8,7 @@ const {
   getTrainerProductivity,
   getEmployeesList,
   assignProjectToEmployees,
+  updateTrainerProjectStatus,
   getTrainerDailyTasks,
   getTrainerTaskSubmissions,
   reviewTaskSubmission,
@@ -60,7 +61,16 @@ router.get("/projects", getTrainerProjects);
 router.post("/projects", authorizeRoles("trainer"), createTrainerProject);
 router.get("/employees", getEmployeesList);
 router.get("/productivity", authorizeRoles("trainer"), getTrainerProductivity);
-router.post("/projects/:projectId/assign-employees", assignProjectToEmployees);
+router.post(
+  "/projects/:projectId/assign-employees",
+  authorizeRoles("trainer"),
+  assignProjectToEmployees,
+);
+router.patch(
+  "/projects/:projectId/status",
+  authorizeRoles("trainer"),
+  updateTrainerProjectStatus,
+);
 router.get("/tasks", getTrainerDailyTasks);
 router.post("/tasks", authorizeRoles("trainer"), createTrainerTask);
 router.get(

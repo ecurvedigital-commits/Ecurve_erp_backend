@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const User = require("../models/user.model");
 const Leave = require("../models/leave.model");
 const Task = require("../models/task.model");
+const Project = require("../models/project.model");
 const Salary = require("../models/salary");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const {
@@ -636,6 +637,27 @@ const getMyTasks = async (req, res) => {
   }
 };
 
+const getMyProjects = async (req, res) => {
+  try {
+    const projects = await Project.find({
+      assignedEmployees: req.user.userId,
+    })
+      .populate("trainerId", "name email designation profilePhoto")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      total: projects.length,
+      projects,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   loginEmployee,
   getEmployeeTaskSubmissions,
@@ -646,4 +668,5 @@ module.exports = {
   getMyLeaves,
   uploadTask,
   getMyTasks,
+  getMyProjects,
 };

@@ -9,7 +9,12 @@ const {
   getMyLeaves,
   uploadTask,
   getMyTasks,
+  getMyProjects,
 } = require("../controllers/employee.controller");
+const {
+  getMyNotifications,
+  markNotificationAsRead,
+} = require("../controllers/notification.controller");
 const { upload } = require("../config/cloudinary");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
@@ -29,6 +34,17 @@ router.get("/dashboard", getEmployeeDashboard);
 router.get("/profile", getEmployeeProfile);
 router.get("/salary", getMySalary);
 router.get("/task-submissions", getEmployeeTaskSubmissions);
+router.get("/projects", authorizeRoles("employee"), getMyProjects);
+router.get(
+  "/notifications",
+  authorizeRoles("employee"),
+  getMyNotifications,
+);
+router.patch(
+  "/notifications/:notificationId/read",
+  authorizeRoles("employee"),
+  markNotificationAsRead,
+);
 
 router.post("/leaves/apply", upload.none(), applyLeave);
 router.get("/leaves", getMyLeaves);
