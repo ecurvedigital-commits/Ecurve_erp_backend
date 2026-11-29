@@ -3,6 +3,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/user.model");
 const Project = require("../models/project.model");
+const ClientProject = require("../models/clientProject.model");
 const Salary = require("../models/salary");
 const Attendance = require("../models/attendance.model");
 const Task = require("../models/task.model");
@@ -675,6 +676,8 @@ const getAdminDashboard = async (req, res) => {
       totalEmployees,
       totalMarketingEmployees,
       totalProjects,
+      totalClientProjects,
+      completedClientProjects,
     ] =
       await Promise.all([
         User.countDocuments({ role: "hr" }),
@@ -682,6 +685,8 @@ const getAdminDashboard = async (req, res) => {
         User.countDocuments({ role: "employee" }),
         User.countDocuments({ role: "marketing_employee" }),
         Project.countDocuments(),
+        ClientProject.countDocuments(),
+        ClientProject.countDocuments({ completionPercentage: { $gte: 100 } }),
       ]);
 
     const departmentsConfig = [
@@ -728,6 +733,8 @@ const getAdminDashboard = async (req, res) => {
           totalEmployees,
           totalMarketingEmployees,
           totalProjects,
+          totalClientProjects,
+          completedClientProjects,
         },
         departmentOverview,
         systemActivity,

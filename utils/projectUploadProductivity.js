@@ -74,6 +74,12 @@ const buildEmployeeProductivity = ({
       assignment.employeeId._id &&
       assignment.employeeId._id.toString() === employeeId,
   );
+  const projectAssignments = employeeAssignments.filter(
+    (assignment) => assignment.clientProjectId,
+  );
+  const completedProjects = projectAssignments.filter(
+    (assignment) => assignment.clientProjectId.completionPercentage >= 100,
+  ).length;
 
   const dailyBreakdown = dates.map((date) => {
     const activeAssignments = employeeAssignments.filter((assignment) => {
@@ -153,6 +159,11 @@ const buildEmployeeProductivity = ({
     employeeId,
     employee,
     targetTasksPerProjectPerDay: DAILY_PROJECT_TARGET,
+    projectSummary: {
+      totalAssignedProjects: projectAssignments.length,
+      completedProjects,
+      remainingProjects: projectAssignments.length - completedProjects,
+    },
     daily: todayProductivity,
     weekly: getPeriodSummary(dailyBreakdown, weekStart, today),
     monthly: getPeriodSummary(dailyBreakdown, monthStart, today),
