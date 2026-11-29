@@ -23,6 +23,8 @@ const {
   deleteContentCreator,
   getAllUsers,
   getAdminDashboard,
+  getAdminProjectProductivityEmployees,
+  getAdminEmployeeProjectProductivity,
   getAllTrainers,
   assignProjectToTrainer,
   getAllProjects,
@@ -172,6 +174,16 @@ router.patch(
 router.delete("/content-creators/:userId", isAdmin, deleteContentCreator);
 router.get("/users", isAdmin, getAllUsers);
 router.get("/dashboard", isAdmin, getAdminDashboard);
+router.get(
+  "/project-upload-productivity/employees",
+  isAdmin,
+  getAdminProjectProductivityEmployees,
+);
+router.get(
+  "/project-upload-productivity/employees/:employeeId",
+  isAdmin,
+  getAdminEmployeeProjectProductivity,
+);
 router.get("/trainers", isAdmin, getAllTrainers);
 router.post(
   "/assign-project",

@@ -31,6 +31,8 @@ Send either or both fields as ISO-8601 datetimes. Set `punchOutTime` to `null` t
 
 HRMS monthly/yearly reports mark a day as `Absent` if it has a punch-in but no punch-out. The stored punch status is left unchanged so an employee can still complete an active punch-out.
 
+Unapproved leave days count as absences. If absences exceed 3 days in a month, the report deducts the daily wage for every actual Sunday in that month (4 or 5, depending on the calendar).
+
 ## HRMS dashboard access
 
 Trainers can also use `GET /api/hrms/employees` and the monthly/yearly report endpoints. The employee selector includes employees and the signed-in trainer, but excludes admins. A trainer may request reports only for an employee or themselves. Trainer responses include attendance and payroll data, with `payrollVisible: true`; admin records remain excluded.

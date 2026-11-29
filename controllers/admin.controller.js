@@ -10,6 +10,9 @@ const ContentCreatorContract = require("../models/contentCreatorContract.model")
 const ContentCreatorTask = require("../models/contentCreatorTask.model");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
+const {
+  getProjectUploadProductivity,
+} = require("../utils/projectUploadProductivity");
 
 const loginStaffRole = async (req, res, expectedRole) => {
   try {
@@ -738,6 +741,72 @@ const getAdminDashboard = async (req, res) => {
   }
 };
 
+const getAdminProjectProductivityEmployees = async (req, res) => {
+  try {
+    const employees = await User.find({ role: "employee" })
+      .select("_id name email designation department profilePhoto isActive")
+      .sort({ name: 1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      total: employees.length,
+      employees,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getAdminEmployeeProjectProductivity = async (req, res) => {
+  try {
+    const { employeeId } = req.params;
+    if (!mongoose.isValidObjectId(employeeId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid employeeId is required",
+      });
+    }
+
+    const employee = await User.findOne({
+      _id: employeeId,
+      role: "employee",
+    }).select("_id name email designation department profilePhoto isActive");
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        message: "Employee not found",
+      });
+    }
+
+    const [productivity] = await getProjectUploadProductivity({
+      employeeId: employee._id,
+    });
+    if (!productivity) {
+      return res.status(404).json({
+        success: false,
+        message: "No productivity data found for this employee",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        ...productivity,
+        employee,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getAllTrainers = async (req, res) => {
   try {
     const trainers = await User.find({ role: "trainer" }).select(
@@ -1308,6 +1377,8 @@ module.exports = {
   deleteContentCreator,
   getAllUsers,
   getAdminDashboard,
+  getAdminProjectProductivityEmployees,
+  getAdminEmployeeProjectProductivity,
   getAllTrainers,
   assignProjectToTrainer,
   getAllProjects,
