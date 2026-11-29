@@ -112,3 +112,17 @@ Request body:
 ```
 
 Allowed statuses: `assigned`, `in-progress`, `completed`. The project list returns the updated status.
+
+## Productivity on the trainer dashboard
+
+`GET /api/trainer/dashboard` includes `projectUploadProductivity.employees`. Each employee has daily, weekly, and monthly project-upload productivity. A project scores `+1` per day with at least 3 uploads and `-1` with fewer than 3. Weekly/monthly `productivityPercent` is the percentage of assigned days when all active assigned projects met the 3-upload target. Weeks run Monday through today; months run from the first through today. Dates use India time.
+
+## Trainer: select an employee for project-upload productivity
+
+`GET /api/trainer/project-upload-productivity/employees`
+
+Returns active employees who have at least one client project assigned by the signed-in trainer. Use an employee `_id` from this list for the productivity request.
+
+`GET /api/trainer/project-upload-productivity/employees/:employeeId`
+
+Returns the selected employee's daily, weekly, and monthly project-upload productivity for projects assigned by the signed-in trainer. Requests for employees outside the trainer's assignments return `404`.

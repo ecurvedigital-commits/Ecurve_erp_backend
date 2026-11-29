@@ -10,6 +10,7 @@ const clientProjectSchema = new mongoose.Schema(
       max: 100,
       default: 0,
     },
+    completedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

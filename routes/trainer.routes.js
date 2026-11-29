@@ -13,6 +13,8 @@ const {
   createTrainerProject,
   createTrainerTask,
   getTrainerProductivity,
+  getTrainerProjectProductivityEmployees,
+  getTrainerEmployeeProjectProductivity,
   getEmployeesList,
   assignProjectToEmployees,
   updateTrainerProjectStatus,
@@ -103,6 +105,16 @@ router.delete(
 router.post("/projects", authorizeRoles("trainer"), createTrainerProject);
 router.get("/employees", getEmployeesList);
 router.get("/productivity", authorizeRoles("trainer"), getTrainerProductivity);
+router.get(
+  "/project-upload-productivity/employees",
+  authorizeRoles("trainer"),
+  getTrainerProjectProductivityEmployees,
+);
+router.get(
+  "/project-upload-productivity/employees/:employeeId",
+  authorizeRoles("trainer"),
+  getTrainerEmployeeProjectProductivity,
+);
 router.post(
   "/projects/:projectId/assign-employees",
   authorizeRoles("trainer"),

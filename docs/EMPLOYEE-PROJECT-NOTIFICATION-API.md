@@ -32,6 +32,16 @@ Returns the signed-in employee's uploaded work entries for that assignment.
 
 Returns tasks assigned to the signed-in employee.
 
+## Productivity on the employee dashboard
+
+`GET /api/employee/dashboard` includes `stats.projectUploadProductivity`. The daily score is `+1` for each active assigned project with at least 3 uploads and `-1` for each with fewer than 3. Weekly and monthly `productivityPercent` is the percentage of assigned days where every active assigned project met its 3-upload target. Week is Monday through today; month is the first day through today. Days with no active assignments are excluded. Dates use India time.
+
+## Get your project-upload productivity
+
+`GET /api/employee/project-upload-productivity`
+
+Returns the signed-in employee's own daily, weekly, and monthly productivity using the same calculation as the dashboard.
+
 ## Get notifications
 
 `GET /api/employee/notifications`

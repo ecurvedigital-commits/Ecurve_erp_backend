@@ -181,17 +181,24 @@ const updateClientProjectProgress = async (req, res) => {
       });
     }
 
-    const clientProject = await ClientProject.findByIdAndUpdate(
-      id,
-      { $set: { completionPercentage: progress } },
-      { new: true, runValidators: true },
-    );
+    const clientProject = await ClientProject.findById(id);
     if (!clientProject) {
       return res.status(404).json({
         success: false,
         message: "Client project not found",
       });
     }
+
+    const wasCompleted = clientProject.completionPercentage === 100;
+    clientProject.completionPercentage = progress;
+    if (progress === 100) {
+      if (!wasCompleted || !clientProject.completedAt) {
+        clientProject.completedAt = new Date();
+      }
+    } else {
+      clientProject.completedAt = null;
+    }
+    await clientProject.save();
 
     return res.status(200).json({
       success: true,

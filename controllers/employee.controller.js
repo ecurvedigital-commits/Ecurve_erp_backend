@@ -14,6 +14,9 @@ const {
   getLeaveDaysInMonth,
   isCasualLeaveType,
 } = require("../utils/casualLeaveQuota");
+const {
+  getProjectUploadProductivity,
+} = require("../utils/projectUploadProductivity");
 
 const getIndiaDate = () => {
   const dateParts = {};
@@ -196,14 +199,16 @@ const getEmployeeDashboard = async (req, res) => {
     const startOfToday = new Date(`${today}T00:00:00+05:30`);
     const startOfTomorrow = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
     const employeeId = req.user.userId;
-    const [employee, tasks] = await Promise.all([
+    const [employee, tasks, productivityEntries] = await Promise.all([
       User.findById(employeeId).select("-password"),
       Task.find({ employeeId, trainerId: { $ne: null } })
         .populate("projectId", "projectName deadline")
         .populate("trainerId", "name email")
         .populate("submissions.reviewedBy", "name email")
         .sort({ createdAt: -1 }),
+      getProjectUploadProductivity({ employeeId }),
     ]);
+    const projectUploadProductivity = productivityEntries[0];
 
     const tasksAssignedToday = tasks.filter(
       (task) =>
@@ -254,6 +259,7 @@ const getEmployeeDashboard = async (req, res) => {
             : Math.round(
                 (reviewCounts.approvedTasks / tasks.length) * 100,
               ),
+        projectUploadProductivity,
       },
       tasks,
       dailyTasks: tasks.filter((task) => task.frequency === "daily"),
@@ -261,6 +267,24 @@ const getEmployeeDashboard = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getEmployeeProjectUploadProductivity = async (req, res) => {
+  try {
+    const [productivity] = await getProjectUploadProductivity({
+      employeeId: req.user.userId,
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: productivity,
+    });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -829,6 +853,7 @@ module.exports = {
   loginEmployee,
   getEmployeeTaskSubmissions,
   getEmployeeDashboard,
+  getEmployeeProjectUploadProductivity,
   getEmployeeProfile,
   getMySalary,
   applyLeave,

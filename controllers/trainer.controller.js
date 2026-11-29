@@ -6,6 +6,9 @@ const Notification = require("../models/notification.model");
 const ClientProject = require("../models/clientProject.model");
 const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
 const EmployeeProjectTask = require("../models/employeeProjectTask.model");
+const {
+  getProjectUploadProductivity,
+} = require("../utils/projectUploadProductivity");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
@@ -202,6 +205,7 @@ const getTrainerDashboard = async (req, res) => {
       assignedMarketingEmployeesCount,
       pendingMarketingSubmissionsCount,
       pendingTaskSubmissionsCount,
+      projectUploadProductivity,
     ] = await Promise.all([
         Project.countDocuments({ trainerId }),
         Task.countDocuments({ trainerId }),
@@ -258,6 +262,7 @@ const getTrainerDashboard = async (req, res) => {
             $elemMatch: { reviewStatus: "Pending" },
           },
         }),
+        getProjectUploadProductivity({ trainerId }),
       ]);
 
     res.status(200).json({
@@ -273,6 +278,10 @@ const getTrainerDashboard = async (req, res) => {
         assignedMarketingEmployees: assignedMarketingEmployeesCount,
         pendingMarketingSubmissions: pendingMarketingSubmissionsCount,
         pendingTaskSubmissions: pendingTaskSubmissionsCount,
+      },
+      projectUploadProductivity: {
+        totalEmployees: projectUploadProductivity.length,
+        employees: projectUploadProductivity,
       },
       recentProjects,
       recentTasks,
@@ -746,6 +755,88 @@ const getTrainerProductivity = async (req, res) => {
       formula: "approvedTasks / totalTasks * 100",
       totalEmployees: employees.length,
       employees,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getTrainerProjectProductivityEmployees = async (req, res) => {
+  try {
+    const employeeIds = await ClientProjectAssignment.distinct("employeeId", {
+      trainerId: req.user.userId,
+    });
+    const employees = await User.find({
+      _id: { $in: employeeIds },
+      role: "employee",
+      isActive: { $ne: false },
+    })
+      .select("_id name email designation department profilePhoto")
+      .sort({ name: 1 });
+
+    return res.status(200).json({
+      success: true,
+      total: employees.length,
+      employees,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getTrainerEmployeeProjectProductivity = async (req, res) => {
+  try {
+    const { employeeId } = req.params;
+    if (!mongoose.isValidObjectId(employeeId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid employeeId is required",
+      });
+    }
+
+    const employee = await User.findOne({
+      _id: employeeId,
+      role: "employee",
+      isActive: { $ne: false },
+    }).select("_id name email designation department profilePhoto");
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        message: "Active employee not found",
+      });
+    }
+
+    const hasAssignment = await ClientProjectAssignment.exists({
+      trainerId: req.user.userId,
+      employeeId: employee._id,
+    });
+    if (!hasAssignment) {
+      return res.status(404).json({
+        success: false,
+        message: "Employee has no projects assigned by you",
+      });
+    }
+
+    const [productivity] = await getProjectUploadProductivity({
+      employeeId: employee._id,
+      trainerId: req.user.userId,
+    });
+    if (!productivity) {
+      return res.status(404).json({
+        success: false,
+        message: "No productivity data found for this employee",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: productivity,
     });
   } catch (error) {
     return res.status(500).json({
@@ -1231,6 +1322,8 @@ module.exports = {
   createTrainerProject,
   createTrainerTask,
   getTrainerProductivity,
+  getTrainerProjectProductivityEmployees,
+  getTrainerEmployeeProjectProductivity,
   getEmployeesList,
   assignProjectToEmployees,
   updateTrainerProjectStatus,

@@ -3,6 +3,7 @@ const { loginEmployeePortal } = require("../controllers/admin.controller");
 const {
   getEmployeeTaskSubmissions,
   getEmployeeDashboard,
+  getEmployeeProjectUploadProductivity,
   getEmployeeProfile,
   getMySalary,
   applyLeave,
@@ -34,6 +35,11 @@ router.use(
 );
 
 router.get("/dashboard", getEmployeeDashboard);
+router.get(
+  "/project-upload-productivity",
+  authorizeRoles("employee"),
+  getEmployeeProjectUploadProductivity,
+);
 router.get("/profile", getEmployeeProfile);
 router.get("/salary", getMySalary);
 router.get("/task-submissions", getEmployeeTaskSubmissions);
