@@ -29,6 +29,8 @@ The trainer can correct an existing attendance record belonging to themselves or
 
 Send either or both fields as ISO-8601 datetimes. Set `punchOutTime` to `null` to clear an incorrect punch-out. The API recalculates attendance date, day, status, formatted times, and total hours. It rejects punch-out times earlier than punch-in and duplicate attendance rows for the same user and date. The response includes `correctedBy` and `correctedAt`.
 
+HRMS monthly/yearly reports mark a day as `Absent` if it has a punch-in but no punch-out. The stored punch status is left unchanged so an employee can still complete an active punch-out.
+
 ## HRMS dashboard access
 
-Trainers can also use `GET /api/hrms/employees` and the monthly/yearly report endpoints. The employee selector includes employees and the signed-in trainer, but excludes admins. A trainer may request reports only for an employee or themselves. Trainer responses include attendance data with `payrollVisible: false`; salary and deduction fields are omitted.
+Trainers can also use `GET /api/hrms/employees` and the monthly/yearly report endpoints. The employee selector includes employees and the signed-in trainer, but excludes admins. A trainer may request reports only for an employee or themselves. Trainer responses include attendance and payroll data, with `payrollVisible: true`; admin records remain excluded.

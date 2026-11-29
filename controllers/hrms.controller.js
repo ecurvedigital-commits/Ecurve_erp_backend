@@ -62,7 +62,6 @@ const getHrmsEmployees = async (req, res) => {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
 
-    const canViewPayroll = req.user.role !== "trainer";
     const employeeFilter =
       req.user.role === "trainer"
         ? {
@@ -97,9 +96,7 @@ const getHrmsEmployees = async (req, res) => {
             }));
     const allEmployees = [...employees, ...archivedEmployees];
     const userIds = allEmployees.map((emp) => emp._id);
-    const salaries = canViewPayroll
-      ? await Salary.find({ userId: { $in: userIds } }).lean()
-      : [];
+    const salaries = await Salary.find({ userId: { $in: userIds } }).lean();
 
     const salaryMap = new Map();
     salaries.forEach((s) => salaryMap.set(s.userId.toString(), s.amount));
@@ -118,17 +115,15 @@ const getHrmsEmployees = async (req, res) => {
         role: emp.role || "Employee",
         department: emp.department || "General",
         avatar,
+        baseSalary: salaryMap.get(emp._id.toString()) || 0,
         isActive: emp.isActive !== false,
       };
-      if (canViewPayroll) {
-        employeeData.baseSalary = salaryMap.get(emp._id.toString()) || 0;
-      }
       return employeeData;
     });
 
     res.status(200).json({
       success: true,
-      payrollVisible: canViewPayroll,
+      payrollVisible: true,
       count: data.length,
       data,
     });
@@ -195,12 +190,11 @@ const getHrmsMonthlyReport = async (req, res) => {
     const firstDayIndex = new Date(yearNum, monthIndex, 1).getDay();
     const nextMonthStart = new Date(Date.UTC(yearNum, monthIndex + 1, 1));
 
-    const canViewPayroll = req.user.role !== "trainer";
     const [foundUser, salaryDoc, attendances, monthLeaves] = await Promise.all([
       User.findById(userId)
         .select("name email role department employeeId createdAt")
         .lean(),
-      canViewPayroll ? Salary.findOne({ userId }).lean() : null,
+      Salary.findOne({ userId }).lean(),
       Attendance.find({
         userId,
         year: yearNum,
@@ -248,7 +242,10 @@ const getHrmsMonthlyReport = async (req, res) => {
         inTime: record.time || "-",
         outTime: record.punchOutFormattedTime || "-",
         totalHours: record.totalHours || "-",
-        status: record.status || "punched-in",
+        status:
+          record.punchOutTime || record.punchOutFormattedTime
+            ? record.status || "punched-out"
+            : "Absent",
       }));
     const punchInCount = attendances.filter(
       (record) => record.punchInTime || record.time,
@@ -303,6 +300,17 @@ const getHrmsMonthlyReport = async (req, res) => {
         workingDaysCount++;
 
         if (record) {
+          if (!record.punchOutTime && !record.punchOutFormattedTime) {
+            absentCount++;
+            calendar[day] = {
+              status: "Absent",
+              inTime: record.time || "-",
+              outTime: "-",
+              hours: "0h",
+            };
+            continue;
+          }
+
           const totalHoursNum = record.totalHours
             ? parseFloat(record.totalHours)
             : 0;
@@ -390,9 +398,7 @@ const getHrmsMonthlyReport = async (req, res) => {
       department: user.department || "General",
       avatar,
     };
-    if (canViewPayroll) {
-      employeeData.baseSalary = baseSalary;
-    }
+    employeeData.baseSalary = baseSalary;
 
     const reportSummary = {
       workingDays: workingDaysCount,
@@ -406,12 +412,8 @@ const getHrmsMonthlyReport = async (req, res) => {
       leaves: leavesCount,
       paidCasualLeaveDays,
       unpaidLeaveDays,
-    };
-    if (canViewPayroll) {
-      Object.assign(reportSummary, {
-        sundayDeductionTriggered: sundayDeductionDays > 0,
-        sundayDeductionDays,
-      });
+      sundayDeductionTriggered: sundayDeductionDays > 0,
+      sundayDeductionDays,
     }
 
     const reportData = {
@@ -425,12 +427,7 @@ const getHrmsMonthlyReport = async (req, res) => {
       },
       summary: reportSummary,
       leaveQuota,
-      attendanceRecords,
-      calendar,
-      payrollVisible: canViewPayroll,
-    };
-    if (canViewPayroll) {
-      reportData.salary = {
+      salary: {
         base: baseSalary,
         perDayRate: Math.round(perDayRate),
         payableDays,
@@ -439,8 +436,11 @@ const getHrmsMonthlyReport = async (req, res) => {
         regularDeduction,
         sundayDeduction,
         paidCasualLeaveDays,
-      };
-    }
+      },
+      attendanceRecords,
+      calendar,
+      payrollVisible: true,
+    };
 
     res.status(200).json({ success: true, data: reportData });
   } catch (error) {
@@ -490,13 +490,12 @@ const getHrmsYearlyReport = async (req, res) => {
 
     const nextYearStart = new Date(Date.UTC(yearNum + 1, 0, 1));
 
-    const canViewPayroll = req.user.role !== "trainer";
     const [foundUser, salaryDoc, yearlyAttendances, yearlyLeaves] =
       await Promise.all([
       User.findById(userId)
         .select("name email role department employeeId createdAt")
         .lean(),
-      canViewPayroll ? Salary.findOne({ userId }).lean() : null,
+      Salary.findOne({ userId }).lean(),
       Attendance.find({
         userId,
         year: yearNum,
@@ -573,7 +572,10 @@ const getHrmsYearlyReport = async (req, res) => {
           inTime: record.time || "-",
           outTime: record.punchOutFormattedTime || "-",
           totalHours: record.totalHours || "-",
-          status: record.status || "punched-in",
+          status:
+            record.punchOutTime || record.punchOutFormattedTime
+              ? record.status || "punched-out"
+              : "Absent",
         }));
       const punchInCount = records.filter(
         (record) => record.punchInTime || record.time,
@@ -605,6 +607,20 @@ const getHrmsYearlyReport = async (req, res) => {
 
         const record = attendanceMap.get(d);
         if (record) {
+          if (!record.punchOutTime && !record.punchOutFormattedTime) {
+            absent++;
+            const isFutureDate =
+              yearNum > reportToday.getFullYear() ||
+              (yearNum === reportToday.getFullYear() &&
+                (mIdx > reportToday.getMonth() ||
+                  (mIdx === reportToday.getMonth() &&
+                    d > reportToday.getDate())));
+            if (!isFutureDate) {
+              unapprovedAbsenceDays++;
+            }
+            continue;
+          }
+
           const hours = record.totalHours ? parseFloat(record.totalHours) : 0;
           if (hours > 0 && hours < 5) {
             halfDay++;
@@ -683,18 +699,14 @@ const getHrmsYearlyReport = async (req, res) => {
         punchOutCount,
         attendanceRecords,
         leaveQuota,
+        payableDays,
+        earnedSalary,
+        deduction,
+        regularDeduction,
+        sundayDeduction,
+        sundayDeductionDays,
+        sundayDeductionTriggered: sundayDeductionDays > 0,
       };
-      if (canViewPayroll) {
-        Object.assign(monthReport, {
-          payableDays,
-          earnedSalary,
-          deduction,
-          regularDeduction,
-          sundayDeduction,
-          sundayDeductionDays,
-          sundayDeductionTriggered: sundayDeductionDays > 0,
-        });
-      }
       return monthReport;
     });
 
@@ -711,34 +723,28 @@ const getHrmsYearlyReport = async (req, res) => {
       role: user.role || "Employee",
       department: user.department || "General",
       avatar,
+      baseSalary,
     };
-    if (canViewPayroll) {
-      employeeData.baseSalary = baseSalary;
-    }
 
     const yearSummary = {
+      totalYearSalary,
       totalYearPresent,
       totalYearAbsent,
       totalYearHalfDays,
       totalYearLeaves,
       totalYearPaidCasualLeaveDays,
+      totalYearSundayDeduction,
+      totalYearSundayDeductionDays,
       totalYearPunchIns,
       totalYearPunchOuts,
     };
-    if (canViewPayroll) {
-      Object.assign(yearSummary, {
-        totalYearSalary,
-        totalYearSundayDeduction,
-        totalYearSundayDeductionDays,
-      });
-    }
 
     res.status(200).json({
       success: true,
       data: {
         employee: employeeData,
         year: yearNum,
-        payrollVisible: canViewPayroll,
+        payrollVisible: true,
         yearSummary,
         months: monthlyBreakdown,
       },

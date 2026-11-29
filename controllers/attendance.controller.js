@@ -19,6 +19,11 @@ const MONTH_NAMES = [
   "December",
 ];
 
+const getAttendanceDisplayStatus = (record) =>
+  record.punchOutTime || record.punchOutFormattedTime
+    ? record.status || "punched-out"
+    : "Absent";
+
 const getISTDetails = (date = new Date()) => {
   const timeZone = "Asia/Kolkata";
   const time = date.toLocaleTimeString("en-US", {
@@ -269,6 +274,7 @@ const getMyAttendanceRecords = async (req, res) => {
     const records = attendanceRecords.map((record) => ({
       ...record,
       recordType: "attendance",
+      status: getAttendanceDisplayStatus(record),
     }));
 
     for (const leave of approvedLeaves) {
@@ -725,6 +731,20 @@ const getAttendanceRecords = async (req, res) => {
       records = records.filter(
         (item) => item.userId?.department === department,
       );
+
+    records = records.map((record) => {
+      if (
+        record.recordType === "leave" ||
+        record.punchOutTime ||
+        record.punchOutFormattedTime
+      ) {
+        return record;
+      }
+
+      const attendanceRecord =
+        typeof record.toObject === "function" ? record.toObject() : record;
+      return { ...attendanceRecord, status: "Absent" };
+    });
 
     res
       .status(200)
