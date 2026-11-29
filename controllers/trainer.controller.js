@@ -524,6 +524,119 @@ const getClientProjectAssignmentTasks = async (req, res) => {
   }
 };
 
+const getClientProjectAssignmentEmployees = async (req, res) => {
+  try {
+    const employeeIds = await ClientProjectAssignment.distinct("employeeId", {
+      trainerId: req.user.userId,
+    });
+    const employees = await User.find({
+      _id: { $in: employeeIds },
+      role: "employee",
+    })
+      .select("_id name email designation department profilePhoto")
+      .sort({ name: 1 });
+
+    return res.status(200).json({
+      success: true,
+      total: employees.length,
+      employees,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const getEmployeeClientProjectTaskUploads = async (req, res) => {
+  try {
+    const { employeeId, date } = req.query;
+    if (!mongoose.isValidObjectId(employeeId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid employeeId is required",
+      });
+    }
+
+    if (!isValidDateOnly(date)) {
+      return res.status(400).json({
+        success: false,
+        message: "date must be a valid YYYY-MM-DD date",
+      });
+    }
+
+    const [employee, assignment] = await Promise.all([
+      User.findOne({ _id: employeeId, role: "employee" }).select(
+        "_id name email designation department profilePhoto",
+      ),
+      ClientProjectAssignment.exists({
+        trainerId: req.user.userId,
+        employeeId,
+      }),
+    ]);
+
+    if (!employee || !assignment) {
+      return res.status(404).json({
+        success: false,
+        message: "Employee is not assigned to a project by this trainer",
+      });
+    }
+
+    const startDate = new Date(`${date}T00:00:00+05:30`);
+    const endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000);
+    const tasks = await EmployeeProjectTask.find({
+      trainerId: req.user.userId,
+      employeeId: employee._id,
+      createdAt: { $gte: startDate, $lt: endDate },
+    })
+      .populate("clientProjectId", "clientName projectName")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const projectsById = new Map();
+    for (const task of tasks) {
+      if (!task.clientProjectId) {
+        continue;
+      }
+
+      const projectId = task.clientProjectId._id.toString();
+      let project = projectsById.get(projectId);
+      if (!project) {
+        project = {
+          clientProject: task.clientProjectId,
+          taskCount: 0,
+          tasks: [],
+        };
+        projectsById.set(projectId, project);
+      }
+
+      project.taskCount += 1;
+      project.tasks.push(task);
+    }
+
+    const projects = [...projectsById.values()].map((project) => ({
+      ...project,
+      message: `${employee.name} uploaded ${project.taskCount} task${
+        project.taskCount === 1 ? "" : "s"
+      } on ${project.clientProject.projectName} for ${date}.`,
+    }));
+
+    return res.status(200).json({
+      success: true,
+      employee,
+      date,
+      totalTasks: tasks.length,
+      projects,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getTrainerProductivity = async (req, res) => {
   try {
     const tasks = await Task.find({
@@ -1079,6 +1192,8 @@ module.exports = {
   assignClientProjectToEmployee,
   getTrainerClientProjectAssignments,
   getClientProjectAssignmentTasks,
+  getClientProjectAssignmentEmployees,
+  getEmployeeClientProjectTaskUploads,
   createTrainerProject,
   createTrainerTask,
   getTrainerProductivity,

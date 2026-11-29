@@ -47,6 +47,18 @@ Returns the trainer's assignments with populated client/project and employee det
 
 Returns the uploaded title, description, screenshot URL, and submission time for tasks under the trainer's assignment.
 
+## Trainer: select an employee with assigned projects
+
+`GET /api/trainer/client-project-assignment-employees`
+
+Returns employees who have at least one client project assigned by the signed-in trainer.
+
+## Trainer: view an employee's uploads by date
+
+`GET /api/trainer/client-project-task-uploads?employeeId=<employeeId>&date=YYYY-MM-DD`
+
+Returns that employee's uploads for the selected date, grouped by client project. Each project includes `taskCount`, uploaded task details, and a summary message. The endpoint only returns uploads for assignments created by the signed-in trainer.
+
 ## Trainer: assign a project to employees
 
 `POST /api/trainer/projects/:projectId/assign-employees`
