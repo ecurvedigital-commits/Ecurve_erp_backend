@@ -13,6 +13,11 @@ const attendanceSchema = new mongoose.Schema(
     time: String,
     punchOutFormattedTime: String,
     totalHours: String,
+    correctedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+    correctedAt: Date,
     day: String,
     date: Number,
     month: String,

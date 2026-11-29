@@ -1,5 +1,7 @@
+const mongoose = require("mongoose");
 const Attendance = require("../models/attendance.model");
 const Leave = require("../models/leave.model");
+const User = require("../models/user.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
 const MONTH_NAMES = [
@@ -359,6 +361,186 @@ const getMyAttendanceRecords = async (req, res) => {
   }
 };
 
+const getTrainerAttendanceEmployees = async (req, res) => {
+  try {
+    if (req.user.role !== "trainer") {
+      return res.status(403).json({
+        success: false,
+        message: "Only trainers can access this employee list",
+      });
+    }
+
+    const users = await User.find({
+      $or: [
+        { role: "employee" },
+        { _id: req.user.userId, role: "trainer" },
+      ],
+    })
+      .select("_id name email role department")
+      .sort({ name: 1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      total: users.length,
+      employees: users.map((user) => ({
+        ...user,
+        isSelf: user._id.toString() === req.user.userId.toString(),
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const correctTrainerAttendance = async (req, res) => {
+  try {
+    if (req.user.role !== "trainer") {
+      return res.status(403).json({
+        success: false,
+        message: "Only trainers can correct attendance",
+      });
+    }
+
+    const { attendanceId } = req.params;
+    if (!mongoose.isValidObjectId(attendanceId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid attendanceId is required",
+      });
+    }
+
+    const body = req.body || {};
+    const hasPunchInTime = Object.prototype.hasOwnProperty.call(
+      body,
+      "punchInTime",
+    );
+    const hasPunchOutTime = Object.prototype.hasOwnProperty.call(
+      body,
+      "punchOutTime",
+    );
+    if (!hasPunchInTime && !hasPunchOutTime) {
+      return res.status(400).json({
+        success: false,
+        message: "Provide punchInTime, punchOutTime, or both",
+      });
+    }
+
+    const attendance = await Attendance.findById(attendanceId);
+    if (!attendance) {
+      return res.status(404).json({
+        success: false,
+        message: "Attendance record not found",
+      });
+    }
+
+    const user = await User.findById(attendance.userId).select("_id role");
+    if (
+      !user ||
+      (user.role !== "employee" &&
+        !(user.role === "trainer" &&
+          user._id.toString() === req.user.userId.toString()))
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You can correct only your own or an employee's attendance",
+      });
+    }
+
+    const parsePunchTime = (value) => {
+      if (
+        typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(
+          value,
+        )
+      ) {
+        return null;
+      }
+      const parsed = new Date(value);
+      return Number.isNaN(parsed.getTime()) ? null : parsed;
+    };
+
+    const punchInTime = hasPunchInTime
+      ? parsePunchTime(body.punchInTime)
+      : attendance.punchInTime;
+    if (!punchInTime) {
+      return res.status(400).json({
+        success: false,
+        message: "punchInTime must be a valid ISO-8601 datetime",
+      });
+    }
+
+    const punchOutTime = hasPunchOutTime
+      ? body.punchOutTime === null
+        ? null
+        : parsePunchTime(body.punchOutTime)
+      : attendance.punchOutTime;
+    if (hasPunchOutTime && body.punchOutTime !== null && !punchOutTime) {
+      return res.status(400).json({
+        success: false,
+        message: "punchOutTime must be a valid ISO-8601 datetime or null",
+      });
+    }
+    if (punchOutTime && punchOutTime < punchInTime) {
+      return res.status(400).json({
+        success: false,
+        message: "punchOutTime cannot be earlier than punchInTime",
+      });
+    }
+
+    const punchInDetails = getISTDetails(punchInTime);
+    const duplicate = await Attendance.exists({
+      _id: { $ne: attendance._id },
+      userId: attendance.userId,
+      date: punchInDetails.date,
+      month: punchInDetails.month,
+      year: punchInDetails.year,
+    });
+    if (duplicate) {
+      return res.status(409).json({
+        success: false,
+        message: "An attendance record already exists for that user and date",
+      });
+    }
+
+    attendance.punchInTime = punchInTime;
+    attendance.punchOutTime = punchOutTime || undefined;
+    if (!punchOutTime) {
+      attendance.punchOutImage = undefined;
+    }
+    attendance.time = punchInDetails.time;
+    attendance.day = punchInDetails.day;
+    attendance.date = punchInDetails.date;
+    attendance.month = punchInDetails.month;
+    attendance.year = punchInDetails.year;
+    attendance.fullDateString = punchInDetails.fullDateString;
+    attendance.punchOutFormattedTime = punchOutTime
+      ? getISTDetails(punchOutTime).time
+      : undefined;
+    attendance.totalHours = punchOutTime
+      ? `${((punchOutTime - punchInTime) / (1000 * 60 * 60)).toFixed(2)} hrs`
+      : undefined;
+    attendance.status = punchOutTime ? "punched-out" : "punched-in";
+    attendance.correctedBy = req.user.userId;
+    attendance.correctedAt = new Date();
+    await attendance.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Attendance corrected successfully",
+      data: attendance,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const getAttendanceRecords = async (req, res) => {
   try {
     if (!["admin", "hr", "trainer"].includes(req.user.role)) {
@@ -366,7 +548,15 @@ const getAttendanceRecords = async (req, res) => {
         .status(403)
         .json({ success: false, message: "Access denied." });
     }
-    const { view = "daily", date, month, year, role, department } = req.query;
+    const {
+      view = "daily",
+      date,
+      month,
+      year,
+      role,
+      department,
+      userId,
+    } = req.query;
     const now = new Date();
     const current = getISTDetails(now);
     const selectedMonth = month || current.month;
@@ -401,8 +591,42 @@ const getAttendanceRecords = async (req, res) => {
       filter.date = selectedDate;
     }
 
+    let trainerVisibleUserIds;
+    if (req.user.role === "trainer") {
+      const visibleUsers = await User.find({
+        $or: [
+          { role: "employee" },
+          { _id: req.user.userId, role: "trainer" },
+        ],
+      })
+        .select("_id")
+        .lean();
+      trainerVisibleUserIds = visibleUsers.map((visibleUser) =>
+        visibleUser._id.toString(),
+      );
+
+      if (userId !== undefined) {
+        if (!mongoose.isValidObjectId(userId)) {
+          return res.status(400).json({
+            success: false,
+            message: "userId must be a valid employee ID",
+          });
+        }
+        if (!trainerVisibleUserIds.includes(userId.toString())) {
+          return res.status(404).json({
+            success: false,
+            message: "Attendance user not found",
+          });
+        }
+        filter.userId = userId;
+      } else {
+        filter.userId = { $in: trainerVisibleUserIds };
+      }
+    }
+
     let records = await Attendance.find(filter)
       .populate("userId", "name email role department")
+      .populate("correctedBy", "name role")
       .sort({ createdAt: -1 });
 
     const periodStart =
@@ -413,11 +637,18 @@ const getAttendanceRecords = async (req, res) => {
       view === "monthly"
         ? new Date(Date.UTC(selectedYear, monthNumber, 0))
         : periodStart;
-    const approvedLeaves = await Leave.find({
+    const leaveFilter = {
       status: "approved",
       startDate: { $lte: periodEnd },
       endDate: { $gte: periodStart },
-    })
+    };
+    if (req.user.role === "trainer") {
+      leaveFilter.employeeId =
+        userId === undefined
+          ? { $in: trainerVisibleUserIds }
+          : userId;
+    }
+    const approvedLeaves = await Leave.find(leaveFilter)
       .populate("employeeId", "name email role department")
       .populate("reviewedBy", "name email role");
 
@@ -509,4 +740,6 @@ module.exports = {
   getTodayAttendance,
   getMyAttendanceRecords,
   getAttendanceRecords,
+  getTrainerAttendanceEmployees,
+  correctTrainerAttendance,
 };

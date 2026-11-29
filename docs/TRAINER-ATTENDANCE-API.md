@@ -1,0 +1,30 @@
+# Trainer Attendance API
+
+These endpoints require an authenticated trainer bearer token.
+
+## Select an employee or yourself
+
+`GET /api/attendance/trainer/employees`
+
+Returns all employees and the signed-in trainer, excluding admins. Each entry has `isSelf` to identify the trainer's own attendance.
+
+## View attendance
+
+`GET /api/attendance/records?view=daily&date=29&month=November&year=2026&userId=<userId>`
+
+The trainer can select an employee or their own user ID. Omitting `userId` returns attendance for all employees and the signed-in trainer. Admin and other trainer records are not included. Use `view=monthly` with `month` and `year` to see the selected month.
+
+## Correct punch times
+
+`PATCH /api/attendance/trainer/records/:attendanceId/correction`
+
+The trainer can correct an existing attendance record belonging to themselves or an employee. This also supports backdated records; no current-date restriction is applied. It does not create missing attendance records.
+
+```json
+{
+  "punchInTime": "2026-11-25T09:10:00+05:30",
+  "punchOutTime": "2026-11-25T18:15:00+05:30"
+}
+```
+
+Send either or both fields as ISO-8601 datetimes. Set `punchOutTime` to `null` to clear an incorrect punch-out. The API recalculates attendance date, day, status, formatted times, and total hours. It rejects punch-out times earlier than punch-in and duplicate attendance rows for the same user and date. The response includes `correctedBy` and `correctedAt`.
