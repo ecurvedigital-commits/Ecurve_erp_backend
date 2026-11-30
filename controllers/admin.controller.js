@@ -662,7 +662,7 @@ const getAllUsers = async (req, res) => {
       filter.role = role.toLowerCase();
     }
 
-    const users = await User.find(filter);
+    const users = await User.find(filter).select("-password");
 
     res.status(200).json({
       success: true,
@@ -1479,15 +1479,13 @@ const deleteEmployee = async (req, res) => {
       });
     }
 
-    user.isActive = false;
-    await user.save();
+    await user.deleteOne();
 
     return res.status(200).json({
       success: true,
-      message: "Employee deactivated; attendance history has been retained",
+      message: "Employee deleted permanently",
       data: {
         id: user._id,
-        isActive: user.isActive,
       },
     });
   } catch (error) {
