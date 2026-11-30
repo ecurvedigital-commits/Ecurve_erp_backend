@@ -20,10 +20,13 @@ const MONTH_NAMES = [
   "December",
 ];
 
-const getAttendanceDisplayStatus = (record) =>
-  record.punchOutTime || record.punchOutFormattedTime
+const getAttendanceDisplayStatus = (record) => {
+  if (record.attendanceStatus === "present") return "Present";
+  if (record.attendanceStatus === "absent") return "Absent";
+  return record.punchOutTime || record.punchOutFormattedTime
     ? record.status || "punched-out"
     : "Absent";
+};
 
 const getISTDetails = (date = new Date()) => {
   const timeZone = "Asia/Kolkata";
@@ -431,15 +434,15 @@ const correctTrainerAttendance = async (req, res) => {
       });
     }
 
-    const { attendanceId } = req.params;
-    if (!mongoose.isValidObjectId(attendanceId)) {
+    const body = req.body || {};
+    const attendanceId = req.params.attendanceId || body.attendanceId;
+    if (attendanceId && !mongoose.isValidObjectId(attendanceId)) {
       return res.status(400).json({
         success: false,
         message: "A valid attendanceId is required",
       });
     }
 
-    const body = req.body || {};
     const hasPunchInTime = Object.prototype.hasOwnProperty.call(
       body,
       "punchInTime",
@@ -448,22 +451,36 @@ const correctTrainerAttendance = async (req, res) => {
       body,
       "punchOutTime",
     );
-    if (!hasPunchInTime && !hasPunchOutTime) {
+    const hasAttendanceStatus = Object.prototype.hasOwnProperty.call(
+      body,
+      "attendanceStatus",
+    );
+    if (!hasPunchInTime && !hasPunchOutTime && !hasAttendanceStatus) {
       return res.status(400).json({
         success: false,
-        message: "Provide punchInTime, punchOutTime, or both",
+        message:
+          "Provide attendanceStatus, punchInTime, punchOutTime, or a date with correction details",
       });
     }
 
-    const attendance = await Attendance.findById(attendanceId);
-    if (!attendance) {
+    let attendance = attendanceId
+      ? await Attendance.findById(attendanceId)
+      : null;
+    if (attendanceId && !attendance) {
       return res.status(404).json({
         success: false,
         message: "Attendance record not found",
       });
     }
 
-    const user = await User.findById(attendance.userId).select("_id role");
+    let targetUserId = attendance ? attendance.userId : body.userId;
+    if (!targetUserId || !mongoose.isValidObjectId(targetUserId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid userId is required when creating an attendance record",
+      });
+    }
+    const user = await User.findById(targetUserId).select("_id role");
     if (
       !user ||
       (user.role !== "employee" &&
@@ -476,7 +493,52 @@ const correctTrainerAttendance = async (req, res) => {
       });
     }
 
+    let requestedDateDetails;
+    if (body.date !== undefined) {
+      if (
+        typeof body.date !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(body.date)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "date must be a valid YYYY-MM-DD date",
+        });
+      }
+      const dateValue = new Date(`${body.date}T12:00:00+05:30`);
+      if (Number.isNaN(dateValue.getTime())) {
+        return res.status(400).json({
+          success: false,
+          message: "date must be a valid YYYY-MM-DD date",
+        });
+      }
+      const dateDetails = getISTDetails(dateValue);
+      if (
+        `${dateDetails.year}-${String(dateDetails.monthNumber).padStart(2, "0")}-${String(dateDetails.date).padStart(2, "0")}` !==
+        body.date
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "date must be a valid YYYY-MM-DD date",
+        });
+      }
+      requestedDateDetails = dateDetails;
+    }
+
+    if (
+      hasAttendanceStatus &&
+      !["present", "absent"].includes(body.attendanceStatus)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "attendanceStatus must be present or absent",
+      });
+    }
+
+    let dateDetails = requestedDateDetails;
     const parsePunchTime = (value) => {
+      if (value === null) {
+        return null;
+      }
       if (
         typeof value !== "string" ||
         !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(
@@ -491,19 +553,17 @@ const correctTrainerAttendance = async (req, res) => {
 
     const punchInTime = hasPunchInTime
       ? parsePunchTime(body.punchInTime)
-      : attendance.punchInTime;
-    if (!punchInTime) {
+      : attendance?.punchInTime || null;
+    if (hasPunchInTime && body.punchInTime !== null && !punchInTime) {
       return res.status(400).json({
         success: false,
-        message: "punchInTime must be a valid ISO-8601 datetime",
+        message: "punchInTime must be a valid ISO-8601 datetime or null",
       });
     }
 
     const punchOutTime = hasPunchOutTime
-      ? body.punchOutTime === null
-        ? null
-        : parsePunchTime(body.punchOutTime)
-      : attendance.punchOutTime;
+      ? parsePunchTime(body.punchOutTime)
+      : attendance?.punchOutTime || null;
     if (hasPunchOutTime && body.punchOutTime !== null && !punchOutTime) {
       return res.status(400).json({
         success: false,
@@ -517,13 +577,50 @@ const correctTrainerAttendance = async (req, res) => {
       });
     }
 
-    const punchInDetails = getISTDetails(punchInTime);
+    if (!dateDetails && punchInTime) {
+      dateDetails = getISTDetails(punchInTime);
+    } else if (!dateDetails && attendance) {
+      dateDetails = {
+        date: attendance.date,
+        month: attendance.month,
+        year: attendance.year,
+      };
+    }
+
+    if (!dateDetails) {
+      return res.status(400).json({
+        success: false,
+        message: "A date or punchInTime is required to identify the attendance day",
+      });
+    }
+    const punchInDetails = punchInTime ? getISTDetails(punchInTime) : null;
+    if (
+      requestedDateDetails &&
+      punchInDetails &&
+      (punchInDetails.date !== requestedDateDetails.date ||
+        punchInDetails.month !== requestedDateDetails.month ||
+        punchInDetails.year !== requestedDateDetails.year)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "punchInTime must fall on the specified attendance date",
+      });
+    }
+
+    if (!attendance) {
+      attendance = await Attendance.findOne({
+        userId: user._id,
+        date: dateDetails.date,
+        month: dateDetails.month,
+        year: dateDetails.year,
+      });
+    }
     const duplicate = await Attendance.exists({
-      _id: { $ne: attendance._id },
-      userId: attendance.userId,
-      date: punchInDetails.date,
-      month: punchInDetails.month,
-      year: punchInDetails.year,
+      _id: attendance ? { $ne: attendance._id } : { $exists: true },
+      userId: user._id,
+      date: dateDetails.date,
+      month: dateDetails.month,
+      year: dateDetails.year,
     });
     if (duplicate) {
       return res.status(409).json({
@@ -532,24 +629,51 @@ const correctTrainerAttendance = async (req, res) => {
       });
     }
 
-    attendance.punchInTime = punchInTime;
+    if (!attendance) {
+      attendance = new Attendance({ userId: user._id });
+    }
+    attendance.punchInTime = punchInTime || undefined;
     attendance.punchOutTime = punchOutTime || undefined;
+    if (!punchInTime) {
+      attendance.punchInImage = undefined;
+      attendance.time = undefined;
+    }
     if (!punchOutTime) {
       attendance.punchOutImage = undefined;
     }
-    attendance.time = punchInDetails.time;
-    attendance.day = punchInDetails.day;
-    attendance.date = punchInDetails.date;
-    attendance.month = punchInDetails.month;
-    attendance.year = punchInDetails.year;
-    attendance.fullDateString = punchInDetails.fullDateString;
+    if (punchInTime) {
+      attendance.time = punchInDetails.time;
+      attendance.day = punchInDetails.day;
+      attendance.fullDateString = punchInDetails.fullDateString;
+    } else if (requestedDateDetails) {
+      attendance.day = requestedDateDetails.day;
+      attendance.fullDateString = requestedDateDetails.fullDateString;
+    }
+    attendance.date = dateDetails.date;
+    attendance.month = dateDetails.month;
+    attendance.year = dateDetails.year;
     attendance.punchOutFormattedTime = punchOutTime
       ? getISTDetails(punchOutTime).time
       : undefined;
-    attendance.totalHours = punchOutTime
-      ? `${((punchOutTime - punchInTime) / (1000 * 60 * 60)).toFixed(2)} hrs`
-      : undefined;
+    attendance.totalHours =
+      punchInTime && punchOutTime
+        ? `${((punchOutTime - punchInTime) / (1000 * 60 * 60)).toFixed(2)} hrs`
+        : undefined;
     attendance.status = punchOutTime ? "punched-out" : "punched-in";
+    if (hasAttendanceStatus) {
+      attendance.attendanceStatus = body.attendanceStatus;
+      if (body.attendanceStatus === "absent") {
+        attendance.punchInTime = undefined;
+        attendance.punchOutTime = undefined;
+        attendance.punchInImage = undefined;
+        attendance.punchOutImage = undefined;
+        attendance.time = undefined;
+        attendance.punchOutFormattedTime = undefined;
+        attendance.totalHours = undefined;
+      }
+    } else if (hasPunchInTime || hasPunchOutTime) {
+      attendance.attendanceStatus = undefined;
+    }
     attendance.correctedBy = req.user.userId;
     attendance.correctedAt = new Date();
     await attendance.save();
@@ -753,16 +877,16 @@ const getAttendanceRecords = async (req, res) => {
       );
 
     records = records.map((record) => {
-      if (
-        record.recordType === "leave" ||
-        record.punchOutTime ||
-        record.punchOutFormattedTime
-      ) {
-        return record;
-      }
-
+      if (record.recordType === "leave") return record;
       const attendanceRecord =
         typeof record.toObject === "function" ? record.toObject() : record;
+      if (attendanceRecord.attendanceStatus) {
+        return {
+          ...attendanceRecord,
+          status: getAttendanceDisplayStatus(attendanceRecord),
+        };
+      }
+      if (record.punchOutTime || record.punchOutFormattedTime) return record;
       return { ...attendanceRecord, status: "Absent" };
     });
 

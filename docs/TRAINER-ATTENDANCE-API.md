@@ -14,11 +14,11 @@ Returns all employees and the signed-in trainer, excluding admins. Each entry ha
 
 The trainer can select an employee or their own user ID. Omitting `userId` returns attendance for all employees and the signed-in trainer. Admin and other trainer records are not included. Use `view=monthly` with `month` and `year` to see the selected month.
 
-## Correct punch times
+## Correct attendance and punch times
 
 `PATCH /api/attendance/trainer/records/:attendanceId/correction`
 
-The trainer can correct an existing attendance record belonging to themselves or an employee. This also supports backdated records; no current-date restriction is applied. It does not create missing attendance records.
+The trainer can correct an existing attendance record belonging to themselves or an employee. This also supports backdated records; no current-date restriction is applied. Punch times can be corrected even when the original record had no punch-in.
 
 ```json
 {
@@ -27,11 +27,23 @@ The trainer can correct an existing attendance record belonging to themselves or
 }
 ```
 
-Send either or both fields as ISO-8601 datetimes. Set `punchOutTime` to `null` to clear an incorrect punch-out. The API recalculates attendance date, day, status, formatted times, and total hours. It rejects punch-out times earlier than punch-in and duplicate attendance rows for the same user and date. The response includes `correctedBy` and `correctedAt`.
+Send either or both fields as ISO-8601 datetimes. Set either punch field to `null` to clear it. The API recalculates attendance date, day, status, formatted times, and total hours when both punches are available. The response includes `correctedBy` and `correctedAt`.
 
-HRMS monthly/yearly reports mark a day as `Absent` if it has a punch-in but no punch-out. The stored punch status is left unchanged so an employee can still complete an active punch-out.
+To mark a date when no attendance row exists, use `PATCH /api/attendance/trainer/records/correction`:
 
-Unapproved leave days count as absences. If absences exceed 3 days in a month, the report deducts the daily wage for every actual Sunday in that month (4 or 5, depending on the calendar).
+```json
+{
+  "userId": "<employeeId>",
+  "date": "2026-11-29",
+  "attendanceStatus": "present"
+}
+```
+
+`attendanceStatus` may be `present` or `absent`. A trainer can set it with or without punch times. Marking a day present without punches counts as a full present day for payroll; marking it absent clears any saved punches. This applies to Saturdays and Sundays as well as weekdays. Explicit Sunday attendance overrides the usual unmarked-Sunday payroll handling. Saturday continues to count as a regular workday.
+
+HRMS monthly/yearly reports and salary calculations honor the explicit attendance status. Without an explicit status, existing behavior remains: a day with punch-in but no punch-out is `Absent`.
+
+Unapproved leave days count as absences. If absences exceed 3 days in a month, the report deducts the daily wage for each Sunday without an explicit trainer attendance status (4 or 5, depending on the calendar). Explicitly marked Sundays are handled by their present/absent status instead.
 
 ## HRMS dashboard access
 

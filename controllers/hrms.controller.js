@@ -56,6 +56,14 @@ const canTrainerViewHrmsUser = async (trainerId, userId) => {
   );
 };
 
+const getAttendanceRecordStatus = (record) => {
+  if (record.attendanceStatus === "present") return "Present";
+  if (record.attendanceStatus === "absent") return "Absent";
+  return record.punchOutTime || record.punchOutFormattedTime
+    ? record.status || "punched-out"
+    : "Absent";
+};
+
 const getHrmsEmployees = async (req, res) => {
   try {
     if (!["admin", "hr", "trainer"].includes(req.user.role)) {
@@ -243,10 +251,7 @@ const getHrmsMonthlyReport = async (req, res) => {
         inTime: record.time || "-",
         outTime: record.punchOutFormattedTime || "-",
         totalHours: record.totalHours || "-",
-        status:
-          record.punchOutTime || record.punchOutFormattedTime
-            ? record.status || "punched-out"
-            : "Absent",
+        status: getAttendanceRecordStatus(record),
       }));
     const punchInCount = attendances.filter(
       (record) => record.punchInTime || record.time,
@@ -278,6 +283,7 @@ const getHrmsMonthlyReport = async (req, res) => {
     let paidCasualLeaveDays = 0;
     let weekendsCount = 0;
     let workingDaysCount = 0;
+    let markedSundayCount = 0;
 
     const today = new Date();
     const isCurrentMonth =
@@ -289,7 +295,7 @@ const getHrmsMonthlyReport = async (req, res) => {
       const isSunday = dateObj.getDay() === 0;
       const record = attendanceMap.get(day);
 
-      if (isSunday) {
+      if (isSunday && !record?.attendanceStatus) {
         weekendsCount++;
         calendar[day] = {
           status: "Weekend",
@@ -297,76 +303,91 @@ const getHrmsMonthlyReport = async (req, res) => {
           outTime: "-",
           hours: "-",
         };
+        continue;
+      }
+
+      if (isSunday) {
+        weekendsCount++;
+        markedSundayCount++;
       } else {
         workingDaysCount++;
+      }
 
-        if (record) {
-          if (!record.punchOutTime && !record.punchOutFormattedTime) {
-            absentCount++;
-            calendar[day] = {
-              status: "Absent",
-              inTime: record.time || "-",
-              outTime: "-",
-              hours: "0h",
-            };
-            continue;
-          }
+      if (record) {
+        if (
+          record.attendanceStatus === "absent" ||
+          (!record.attendanceStatus &&
+            !record.punchOutTime &&
+            !record.punchOutFormattedTime)
+        ) {
+          absentCount++;
+          calendar[day] = {
+            status: "Absent",
+            inTime: record.time || "-",
+            outTime: "-",
+            hours: "0h",
+          };
+          continue;
+        }
 
-          const totalHoursNum = record.totalHours
-            ? parseFloat(record.totalHours)
-            : 0;
+        const totalHoursNum = record.totalHours
+          ? parseFloat(record.totalHours)
+          : 0;
 
-          let status = "Present";
-          if (totalHoursNum > 0 && totalHoursNum < 5) {
-            status = "Half Day";
-            halfDayCount++;
-          } else {
-            presentCount++;
+        let status = "Present";
+        if (
+          !record.attendanceStatus &&
+          totalHoursNum > 0 &&
+          totalHoursNum < 5
+        ) {
+          status = "Half Day";
+          halfDayCount++;
+        } else {
+          presentCount++;
+        }
+
+        calendar[day] = {
+          status,
+          inTime: record.time || "-",
+          outTime: record.punchOutFormattedTime || "-",
+          hours: record.totalHours || "-",
+        };
+      } else {
+        const approvedLeave = approvedLeaveByDay.get(day);
+        if (approvedLeave) {
+          leavesCount++;
+          const isPaidCasualLeave = isCasualLeaveType(
+            approvedLeave.leaveType,
+          );
+          if (isPaidCasualLeave) {
+            paidCasualLeaveDays++;
           }
 
           calendar[day] = {
-            status,
-            inTime: record.time || "-",
-            outTime: record.punchOutFormattedTime || "-",
-            hours: record.totalHours || "-",
+            status: isPaidCasualLeave
+              ? "Casual Leave (Paid)"
+              : "Leave",
+            leaveType: approvedLeave.leaveType,
+            reason: approvedLeave.reason,
+            inTime: "-",
+            outTime: "-",
+            hours: "-",
+          };
+        } else if (isCurrentMonth && day > currentDay) {
+          calendar[day] = {
+            status: "Upcoming",
+            inTime: "-",
+            outTime: "-",
+            hours: "-",
           };
         } else {
-          const approvedLeave = approvedLeaveByDay.get(day);
-          if (approvedLeave) {
-            leavesCount++;
-            const isPaidCasualLeave = isCasualLeaveType(
-              approvedLeave.leaveType,
-            );
-            if (isPaidCasualLeave) {
-              paidCasualLeaveDays++;
-            }
-
-            calendar[day] = {
-              status: isPaidCasualLeave
-                ? "Casual Leave (Paid)"
-                : "Leave",
-              leaveType: approvedLeave.leaveType,
-              reason: approvedLeave.reason,
-              inTime: "-",
-              outTime: "-",
-              hours: "-",
-            };
-          } else if (isCurrentMonth && day > currentDay) {
-            calendar[day] = {
-              status: "Upcoming",
-              inTime: "-",
-              outTime: "-",
-              hours: "-",
-            };
-          } else {
-            absentCount++;
-            calendar[day] = {
-              status: "Absent",
-              inTime: "-",
-              outTime: "-",
-              hours: "0h",
-            };
-          }
+          absentCount++;
+          calendar[day] = {
+            status: "Absent",
+            inTime: "-",
+            outTime: "-",
+            hours: "0h",
+          };
         }
       }
     }
@@ -375,7 +396,8 @@ const getHrmsMonthlyReport = async (req, res) => {
     const unpaidLeaveDays = leavesCount - paidCasualLeaveDays;
     const unpaidDays =
       absentCount + halfDayCount * 0.5 + unpaidLeaveDays;
-    const sundayDeductionDays = absentCount > 3 ? weekendsCount : 0;
+    const sundayDeductionDays =
+      absentCount > 3 ? Math.max(0, weekendsCount - markedSundayCount) : 0;
     const sundayDeduction = Math.round(sundayDeductionDays * perDayRate);
     const regularDeduction = Math.round(unpaidDays * perDayRate);
     const deduction = regularDeduction + sundayDeduction;
@@ -573,10 +595,7 @@ const getHrmsYearlyReport = async (req, res) => {
           inTime: record.time || "-",
           outTime: record.punchOutFormattedTime || "-",
           totalHours: record.totalHours || "-",
-          status:
-            record.punchOutTime || record.punchOutFormattedTime
-              ? record.status || "punched-out"
-              : "Absent",
+          status: getAttendanceRecordStatus(record),
         }));
       const punchInCount = records.filter(
         (record) => record.punchInTime || record.time,
@@ -599,16 +618,27 @@ const getHrmsYearlyReport = async (req, res) => {
       let unpaidLeaveDays = 0;
       let absent = 0;
       let unapprovedAbsenceDays = 0;
+      let markedSundayCount = 0;
 
       for (let d = 1; d <= daysInMonth; d++) {
-        if (new Date(yearNum, mIdx, d).getDay() === 0) {
+        const isSunday = new Date(yearNum, mIdx, d).getDay() === 0;
+        const record = attendanceMap.get(d);
+        if (isSunday && !record?.attendanceStatus) {
           weekends++;
           continue;
         }
 
-        const record = attendanceMap.get(d);
+        if (isSunday) {
+          weekends++;
+          markedSundayCount++;
+        }
         if (record) {
-          if (!record.punchOutTime && !record.punchOutFormattedTime) {
+          if (
+            record.attendanceStatus === "absent" ||
+            (!record.attendanceStatus &&
+              !record.punchOutTime &&
+              !record.punchOutFormattedTime)
+          ) {
             absent++;
             const isFutureDate =
               yearNum > reportToday.getFullYear() ||
@@ -623,7 +653,11 @@ const getHrmsYearlyReport = async (req, res) => {
           }
 
           const hours = record.totalHours ? parseFloat(record.totalHours) : 0;
-          if (hours > 0 && hours < 5) {
+          if (
+            !record.attendanceStatus &&
+            hours > 0 &&
+            hours < 5
+          ) {
             halfDay++;
           } else {
             present++;
@@ -656,7 +690,9 @@ const getHrmsYearlyReport = async (req, res) => {
       const perDayRate = daysInMonth > 0 ? baseSalary / daysInMonth : 0;
       const unpaidDays = absent + halfDay * 0.5 + unpaidLeaveDays;
       const sundayDeductionDays =
-        unapprovedAbsenceDays > 3 ? weekends : 0;
+        unapprovedAbsenceDays > 3
+          ? Math.max(0, weekends - markedSundayCount)
+          : 0;
       const sundayDeduction = Math.round(sundayDeductionDays * perDayRate);
       const regularDeduction = Math.round(unpaidDays * perDayRate);
       const deduction = regularDeduction + sundayDeduction;

@@ -6,8 +6,11 @@ Requires an admin or trainer bearer token. The same `attendanceOverview` is
 included in both `GET /api/admin/dashboard` and `GET /api/trainer/dashboard`.
 
 The API uses the current date in India time and lists active employees who have
-not punched in. Employees with approved leave for today are excluded. Sundays
-are marked as non-working days and return an empty `absentEmployees` list.
+not punched in. A trainer-corrected present status counts as present even when
+there is no punch-in; a trainer-corrected absent status is listed even on
+Sundays or when approved leave exists. Employees with approved leave are
+otherwise excluded. Sundays remain non-working days unless an employee is
+explicitly marked absent.
 
 Example response:
 

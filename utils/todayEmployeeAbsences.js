@@ -59,17 +59,15 @@ const getTodayEmployeeAbsences = async () => {
   const attendanceDate = new Date(
     Date.UTC(today.year, today.monthNumber - 1, today.dateNumber),
   );
-  const [punchedInIds, approvedLeaveIds] = await Promise.all([
-    Attendance.distinct("userId", {
+  const [attendanceRecords, approvedLeaveIds] = await Promise.all([
+    Attendance.find({
       userId: { $in: employeeIds },
       date: today.dateNumber,
       month: today.month,
       year: today.year,
-      $or: [
-        { punchInTime: { $exists: true, $ne: null } },
-        { time: { $exists: true, $ne: "" } },
-      ],
-    }),
+    })
+      .select("userId attendanceStatus punchInTime time")
+      .lean(),
     Leave.distinct("employeeId", {
       employeeId: { $in: employeeIds },
       status: "approved",
@@ -77,19 +75,42 @@ const getTodayEmployeeAbsences = async () => {
       endDate: { $gte: attendanceDate },
     }),
   ]);
-  const punchedInSet = new Set(punchedInIds.map(String));
+  const presentSet = new Set();
+  const explicitlyAbsentSet = new Set();
+  attendanceRecords.forEach((record) => {
+    const userId = record.userId.toString();
+    if (record.attendanceStatus === "absent") {
+      explicitlyAbsentSet.add(userId);
+    } else if (
+      record.attendanceStatus === "present" ||
+      record.punchInTime ||
+      record.time
+    ) {
+      presentSet.add(userId);
+    }
+  });
   const approvedLeaveSet = new Set(approvedLeaveIds.map(String));
   const onApprovedLeaveCount = employees.filter(
-    (employee) =>
-      approvedLeaveSet.has(employee._id.toString()) &&
-      !punchedInSet.has(employee._id.toString()),
+    (employee) => {
+      const userId = employee._id.toString();
+      return (
+        approvedLeaveSet.has(userId) &&
+        !presentSet.has(userId) &&
+        !explicitlyAbsentSet.has(userId)
+      );
+    },
   ).length;
   const absentEmployees = employees
     .filter(
-      (employee) =>
-        today.day !== "Sunday" &&
-        !punchedInSet.has(employee._id.toString()) &&
-        !approvedLeaveSet.has(employee._id.toString()),
+      (employee) => {
+        const userId = employee._id.toString();
+        return (
+          explicitlyAbsentSet.has(userId) ||
+          (today.day !== "Sunday" &&
+            !presentSet.has(userId) &&
+            !approvedLeaveSet.has(userId))
+        );
+      },
     )
     .map((employee) => ({ ...employee, status: "Absent" }));
 
@@ -98,7 +119,7 @@ const getTodayEmployeeAbsences = async () => {
     day: today.day,
     isWorkingDay: today.day !== "Sunday",
     totalEmployees: employees.length,
-    presentCount: punchedInSet.size,
+    presentCount: presentSet.size,
     onApprovedLeaveCount,
     absentCount: absentEmployees.length,
     absentEmployees,

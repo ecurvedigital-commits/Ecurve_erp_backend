@@ -281,7 +281,7 @@ const getMeetingCoordinatorTaskSummary = async (req, res) => {
 
 const getApprovedLeadGeneratorLeads = async (req, res) => {
   try {
-    const filter = { status: "approved" };
+    const filter = {};
     if (req.query.month !== undefined) {
       if (!isValidMonth(req.query.month)) {
         return res.status(400).json({
@@ -293,6 +293,16 @@ const getApprovedLeadGeneratorLeads = async (req, res) => {
         $gte: `${req.query.month}-01`,
         $lte: `${req.query.month}-31`,
       };
+    }
+    if (req.query.status !== undefined) {
+      const status = String(req.query.status).toLowerCase();
+      if (!["pending", "approved", "rejected"].includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "status must be pending, approved, or rejected",
+        });
+      }
+      filter.status = status;
     }
     if (req.query.meetingStatus !== undefined) {
       const meetingStatus = String(req.query.meetingStatus).toLowerCase();
