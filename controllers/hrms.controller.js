@@ -50,7 +50,7 @@ const canTrainerViewHrmsUser = async (trainerId, userId) => {
   const user = await User.findById(userId).select("_id role").lean();
   return Boolean(
     user &&
-      (user.role === "employee" ||
+      (["employee", "marketing_employee"].includes(user.role) ||
         (user.role === "trainer" &&
           user._id.toString() === trainerId.toString())),
   );

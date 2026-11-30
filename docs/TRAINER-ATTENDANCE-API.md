@@ -35,4 +35,4 @@ Unapproved leave days count as absences. If absences exceed 3 days in a month, t
 
 ## HRMS dashboard access
 
-Trainers can also use `GET /api/hrms/employees` and the monthly/yearly report endpoints. The employee selector includes employees, marketing employees, and the signed-in trainer, but excludes admins. A trainer may request reports only for an employee or themselves. Trainer responses include attendance and payroll data, with `payrollVisible: true`; admin records remain excluded.
+Trainers can also use `GET /api/hrms/employees` and the monthly/yearly report endpoints. The employee selector includes employees, marketing employees, and the signed-in trainer, but excludes admins. A trainer may request reports only for employees, marketing employees, or themselves. Trainer responses include attendance and payroll data, with `payrollVisible: true`; admin records remain excluded.
