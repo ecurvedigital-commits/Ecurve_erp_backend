@@ -29,6 +29,11 @@ router.get(
   getTrainerAttendanceEmployees,
 );
 router.patch(
+  "/trainer/records/correction",
+  authorizeRoles("trainer"),
+  correctTrainerAttendance,
+);
+router.patch(
   "/trainer/records/:attendanceId/correction",
   authorizeRoles("trainer"),
   correctTrainerAttendance,
