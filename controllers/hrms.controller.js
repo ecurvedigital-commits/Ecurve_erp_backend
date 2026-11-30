@@ -67,6 +67,7 @@ const getHrmsEmployees = async (req, res) => {
         ? {
             $or: [
               { role: "employee" },
+              { role: "marketing_employee" },
               { _id: req.user.userId, role: "trainer" },
             ],
           }
