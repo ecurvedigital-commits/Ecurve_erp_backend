@@ -58,6 +58,13 @@ const {
   reviewLeadGeneratorTask,
   deleteLeadGeneratorTask,
 } = require("../controllers/leadGenerator.controller");
+const {
+  punchIn,
+  punchOut,
+  getTodayAttendance,
+  getTrainerAttendanceEmployees,
+  getAttendanceRecords,
+} = require("../controllers/attendance.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 const { upload } = require("../config/cloudinary");
@@ -66,7 +73,52 @@ const router = express.Router();
 
 router.use(authMiddleware, authorizeRoles("trainer", "admin"));
 
+const selfieUpload = upload.fields([
+  { name: "image", maxCount: 1 },
+  { name: "selfie", maxCount: 1 },
+]);
+
 router.get("/dashboard", getTrainerDashboard);
+router.get(
+  "/attendance/employees",
+  authorizeRoles("trainer"),
+  getTrainerAttendanceEmployees,
+);
+router.post(
+  "/attendance/punch-in",
+  authorizeRoles("trainer"),
+  selfieUpload,
+  punchIn,
+);
+router.post(
+  "/attendance/punch-out",
+  authorizeRoles("trainer"),
+  selfieUpload,
+  punchOut,
+);
+router.get(
+  "/attendance/today",
+  authorizeRoles("trainer"),
+  getTodayAttendance,
+);
+router.get(
+  "/attendance",
+  authorizeRoles("trainer"),
+  (req, res, next) => {
+    req.trainerAttendanceSelfOnly = true;
+    next();
+  },
+  getAttendanceRecords,
+);
+router.get(
+  "/attendance/records",
+  authorizeRoles("trainer"),
+  (req, res, next) => {
+    req.trainerAttendanceSelfOnly = true;
+    next();
+  },
+  getAttendanceRecords,
+);
 router.get(
   "/project-onboarding-targets/summary",
   authorizeRoles("trainer"),

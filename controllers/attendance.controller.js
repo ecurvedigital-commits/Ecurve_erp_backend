@@ -60,14 +60,21 @@ const getISTDetails = (date = new Date()) => {
   };
 };
 
+const getUploadedSelfie = (req) =>
+  req.file ||
+  req.files?.image?.[0] ||
+  req.files?.selfie?.[0] ||
+  null;
+
 const punchIn = async (req, res) => {
   try {
-    if (!req.file)
+    const selfie = getUploadedSelfie(req);
+    if (!selfie)
       return res
         .status(400)
         .json({ success: false, message: "Punch-in image is required" });
     const userId = req.user.userId || req.user._id || req.user.id;
-    const imageUrl = await uploadToCloudinary(req.file.buffer);
+    const imageUrl = await uploadToCloudinary(selfie.buffer);
     const now = new Date();
     const { time, day, date, month, year, fullDateString } = getISTDetails(now);
 
@@ -109,7 +116,8 @@ const punchIn = async (req, res) => {
 
 const punchOut = async (req, res) => {
   try {
-    if (!req.file)
+    const selfie = getUploadedSelfie(req);
+    if (!selfie)
       return res
         .status(400)
         .json({ success: false, message: "Punch-out image is required" });
@@ -124,7 +132,7 @@ const punchOut = async (req, res) => {
         .status(400)
         .json({ success: false, message: "No active punch-in found" });
 
-    const imageUrl = await uploadToCloudinary(req.file.buffer);
+    const imageUrl = await uploadToCloudinary(selfie.buffer);
     const now = new Date();
     const { time: punchOutFormattedTime } = getISTDetails(now);
     const totalHours = (
@@ -707,6 +715,10 @@ const getAttendanceRecords = async (req, res) => {
       department,
       userId,
     } = req.query;
+    const selectedUserId =
+      req.trainerAttendanceSelfOnly && userId === undefined
+        ? req.user.userId
+        : userId;
     const now = new Date();
     const current = getISTDetails(now);
     const selectedMonth = month || current.month;
@@ -755,20 +767,24 @@ const getAttendanceRecords = async (req, res) => {
         visibleUser._id.toString(),
       );
 
-      if (userId !== undefined) {
-        if (!mongoose.isValidObjectId(userId)) {
+      if (selectedUserId !== undefined) {
+        if (!mongoose.isValidObjectId(selectedUserId)) {
           return res.status(400).json({
             success: false,
             message: "userId must be a valid employee ID",
           });
         }
-        if (!trainerVisibleUserIds.includes(userId.toString())) {
+        if (
+          !trainerVisibleUserIds.includes(selectedUserId.toString()) ||
+          (req.trainerAttendanceSelfOnly &&
+            selectedUserId.toString() !== req.user.userId.toString())
+        ) {
           return res.status(404).json({
             success: false,
             message: "Attendance user not found",
           });
         }
-        filter.userId = userId;
+        filter.userId = selectedUserId;
       } else {
         filter.userId = { $in: trainerVisibleUserIds };
       }
@@ -794,9 +810,9 @@ const getAttendanceRecords = async (req, res) => {
     };
     if (req.user.role === "trainer") {
       leaveFilter.employeeId =
-        userId === undefined
+        selectedUserId === undefined
           ? { $in: trainerVisibleUserIds }
-          : userId;
+          : selectedUserId;
     }
     const approvedLeaves = await Leave.find(leaveFilter)
       .populate("employeeId", "name email role department")

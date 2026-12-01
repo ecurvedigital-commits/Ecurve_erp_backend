@@ -15,8 +15,13 @@ const { upload } = require("../config/cloudinary");
 const router = express.Router();
 router.use(authMiddleware);
 
-router.post("/punch-in", upload.single("image"), punchIn);
-router.post("/punch-out", upload.single("image"), punchOut);
+const selfieUpload = upload.fields([
+  { name: "image", maxCount: 1 },
+  { name: "selfie", maxCount: 1 },
+]);
+
+router.post("/punch-in", selfieUpload, punchIn);
+router.post("/punch-out", selfieUpload, punchOut);
 router.get("/today", getTodayAttendance);
 router.get(
   "/absent-today",

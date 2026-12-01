@@ -2,6 +2,31 @@
 
 These endpoints require an authenticated trainer bearer token.
 
+## Punch in and punch out with a selfie
+
+`POST /api/trainer/attendance/punch-in`
+
+`POST /api/trainer/attendance/punch-out`
+
+Use `multipart/form-data` and send the selfie in the `image` or `selfie` field.
+A trainer can only punch for their own account through these endpoints.
+
+`GET /api/trainer/attendance/today`
+
+Returns the signed-in trainer's attendance for today.
+
+`GET /api/trainer/attendance/employees`
+
+Returns the employee selector including the signed-in trainer with `isSelf: true`.
+
+`GET /api/trainer/attendance/records?userId=<trainerUserId>&view=daily&date=29&month=November&year=2026`
+
+Returns the selected trainer's own records, including `punchInTime`,
+`punchOutTime`, `time`, `punchOutFormattedTime`, selfie URLs, and `totalHours`.
+The `userId` is optional; when omitted, it defaults to the signed-in trainer.
+Only the signed-in trainer can be selected on trainer-specific record routes.
+`GET /api/trainer/attendance` is an alias for this endpoint.
+
 ## Select an employee or yourself
 
 `GET /api/attendance/trainer/employees`
