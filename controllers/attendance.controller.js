@@ -410,7 +410,7 @@ const getTrainerAttendanceEmployees = async (req, res) => {
     const users = await User.find({
       $or: [
         { role: "employee" },
-        { _id: req.user.userId, role: "trainer" },
+        { _id: req.user.userId },
       ],
     })
       .select("_id name email role department")
@@ -758,7 +758,7 @@ const getAttendanceRecords = async (req, res) => {
       const visibleUsers = await User.find({
         $or: [
           { role: "employee" },
-          { _id: req.user.userId, role: "trainer" },
+          { _id: req.user.userId },
         ],
       })
         .select("_id")
@@ -774,10 +774,14 @@ const getAttendanceRecords = async (req, res) => {
             message: "userId must be a valid employee ID",
           });
         }
+        const isSelf =
+          selectedUserId.toString() === req.user.userId.toString();
+        const isVisibleEmployee = trainerVisibleUserIds.includes(
+          selectedUserId.toString(),
+        );
         if (
-          !trainerVisibleUserIds.includes(selectedUserId.toString()) ||
-          (req.trainerAttendanceSelfOnly &&
-            selectedUserId.toString() !== req.user.userId.toString())
+          (!isSelf && !isVisibleEmployee) ||
+          (req.trainerAttendanceSelfOnly && !isSelf)
         ) {
           return res.status(404).json({
             success: false,
