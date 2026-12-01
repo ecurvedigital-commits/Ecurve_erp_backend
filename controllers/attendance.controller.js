@@ -717,8 +717,9 @@ const getAttendanceRecords = async (req, res) => {
       department,
       userId,
     } = req.query;
-    const selectedUserId =
-      req.trainerAttendanceSelfOnly && userId === undefined
+    const selectedUserId = req.trainerPunchInsOnly
+      ? undefined
+      : req.trainerAttendanceSelfOnly && userId === undefined
         ? req.user.userId
         : userId;
     const now = new Date();
@@ -796,6 +797,12 @@ const getAttendanceRecords = async (req, res) => {
         filter.userId = { $in: trainerVisibleUserIds };
       }
     }
+    if (req.trainerPunchInsOnly) {
+      filter.$or = [
+        { punchInTime: { $exists: true, $ne: null } },
+        { time: { $exists: true, $ne: "" } },
+      ];
+    }
 
     let records = await Attendance.find(filter)
       .populate("userId", "name email role department")
@@ -821,9 +828,11 @@ const getAttendanceRecords = async (req, res) => {
           ? { $in: trainerVisibleUserIds }
           : selectedUserId;
     }
-    const approvedLeaves = await Leave.find(leaveFilter)
-      .populate("employeeId", "name email role department")
-      .populate("reviewedBy", "name email role");
+    const approvedLeaves = req.trainerPunchInsOnly
+      ? []
+      : await Leave.find(leaveFilter)
+          .populate("employeeId", "name email role department")
+          .populate("reviewedBy", "name email role");
 
     const attendanceKeys = new Set(
       records.map((record) => {

@@ -114,7 +114,7 @@ router.get(
   "/attendance/records",
   authorizeRoles("trainer"),
   (req, res, next) => {
-    req.trainerAttendanceSelfOnly = true;
+    req.trainerPunchInsOnly = true;
     next();
   },
   getAttendanceRecords,

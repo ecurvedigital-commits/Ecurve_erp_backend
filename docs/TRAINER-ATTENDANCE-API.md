@@ -20,13 +20,13 @@ Returns the signed-in trainer's attendance for today.
 Returns employees, marketing employees, and the signed-in trainer with
 `isSelf: true` on the trainer's own entry.
 
-`GET /api/trainer/attendance/records?userId=<trainerUserId>&view=daily&date=29&month=November&year=2026`
+`GET /api/trainer/attendance/records?view=daily&date=1&month=December&year=2026`
 
-Returns the selected trainer's own records, including `punchInTime`,
-`punchOutTime`, `time`, `punchOutFormattedTime`, selfie URLs, and `totalHours`.
-The `userId` is optional; when omitted, it defaults to the signed-in trainer.
-Only the signed-in trainer can be selected on trainer-specific record routes.
-`GET /api/trainer/attendance` is an alias for this endpoint.
+Returns all employees, marketing employees, and the signed-in trainer who have
+a punch-in recorded for the selected date/month. Each row includes the user's
+identity, `punchInTime`, `punchOutTime`, formatted times, selfie URLs, and
+`totalHours`. This endpoint intentionally ignores `userId`; use
+`GET /api/trainer/attendance` to view only the signed-in trainer's records.
 
 ## Select an employee or yourself
 
