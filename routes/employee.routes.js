@@ -20,6 +20,10 @@ const {
   markNotificationAsRead,
 } = require("../controllers/notification.controller");
 const { upload } = require("../config/cloudinary");
+const {
+  createEmployeeExpense,
+  getMyExpenses,
+} = require("../controllers/expense.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 const requireActiveEmployee = require("../middleware/activeEmployee.middleware");
@@ -41,6 +45,13 @@ router.get(
   getEmployeeProjectUploadProductivity,
 );
 router.get("/profile", getEmployeeProfile);
+router.post(
+  "/expenses",
+  authorizeRoles("employee"),
+  upload.single("receipt"),
+  createEmployeeExpense,
+);
+router.get("/expenses", authorizeRoles("employee"), getMyExpenses);
 router.get("/salary", getMySalary);
 router.get("/task-submissions", getEmployeeTaskSubmissions);
 router.get("/projects", authorizeRoles("employee"), getMyProjects);

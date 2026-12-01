@@ -57,6 +57,7 @@ const {
   getAdminApprovedLeadGeneratorLeads,
   setAdminLeadGeneratorRate,
 } = require("../controllers/leadGenerator.controller");
+const { getAdminExpenses } = require("../controllers/expense.controller");
 
 const router = express.Router();
 
@@ -178,6 +179,7 @@ router.patch(
 );
 router.delete("/content-creators/:userId", isAdmin, deleteContentCreator);
 router.get("/users", isAdmin, getAllUsers);
+router.get("/expenses", isAdmin, getAdminExpenses);
 router.get("/dashboard", isAdmin, getAdminDashboard);
 router.put(
   "/project-onboarding-targets/:month",

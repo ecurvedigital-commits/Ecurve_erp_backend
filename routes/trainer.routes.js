@@ -65,6 +65,12 @@ const {
   getTrainerAttendanceEmployees,
   getAttendanceRecords,
 } = require("../controllers/attendance.controller");
+const {
+  createTrainerExpense,
+  getTrainerExpenseRequests,
+  reviewExpense,
+  getTrainerExpenses,
+} = require("../controllers/expense.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 const { upload } = require("../config/cloudinary");
@@ -79,6 +85,23 @@ const selfieUpload = upload.fields([
 ]);
 
 router.get("/dashboard", getTrainerDashboard);
+router.post(
+  "/expenses",
+  authorizeRoles("trainer"),
+  upload.single("receipt"),
+  createTrainerExpense,
+);
+router.get("/expenses", authorizeRoles("trainer"), getTrainerExpenses);
+router.get(
+  "/expenses/requests",
+  authorizeRoles("trainer"),
+  getTrainerExpenseRequests,
+);
+router.patch(
+  "/expenses/:expenseId/review",
+  authorizeRoles("trainer"),
+  reviewExpense,
+);
 router.get(
   "/attendance/employees",
   authorizeRoles("trainer"),
