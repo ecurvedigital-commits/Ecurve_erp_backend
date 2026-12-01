@@ -37,17 +37,24 @@ Lists pending requests assigned to the signed-in trainer. Add
 `status=approved`, `status=rejected`, or `status=all` to filter reviewed
 requests.
 
-`PATCH /api/trainer/expenses/:expenseId/review`
+`PATCH /api/trainer/expenses/:expenseId/approve`
 
 ```json
 {
-  "status": "approved",
   "comment": "Receipt verified"
 }
 ```
 
-Only a trainer assigned to the request can approve or reject it, and only while
-it is pending.
+Use `PATCH /api/trainer/expenses/:expenseId/reject` with an optional comment to
+reject. Only a trainer assigned to the request can approve or reject it, and
+only while it is pending. The combined
+`PATCH /api/trainer/expenses/:expenseId/review` endpoint also remains available
+with `{ "status": "approved" }` or `{ "status": "rejected" }`.
+
+`DELETE /api/trainer/expenses/:expenseId`
+
+Deletes a pending employee request assigned to the signed-in trainer. Approved
+and rejected records cannot be deleted, preserving the expense review history.
 
 `POST /api/trainer/expenses`
 

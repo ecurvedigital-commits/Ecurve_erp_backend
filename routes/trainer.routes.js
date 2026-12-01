@@ -69,6 +69,9 @@ const {
   createTrainerExpense,
   getTrainerExpenseRequests,
   reviewExpense,
+  approveExpense,
+  rejectExpense,
+  deleteExpenseRequest,
   getTrainerExpenses,
 } = require("../controllers/expense.controller");
 const authMiddleware = require("../middleware/auth.middleware");
@@ -101,6 +104,21 @@ router.patch(
   "/expenses/:expenseId/review",
   authorizeRoles("trainer"),
   reviewExpense,
+);
+router.patch(
+  "/expenses/:expenseId/approve",
+  authorizeRoles("trainer"),
+  approveExpense,
+);
+router.patch(
+  "/expenses/:expenseId/reject",
+  authorizeRoles("trainer"),
+  rejectExpense,
+);
+router.delete(
+  "/expenses/:expenseId",
+  authorizeRoles("trainer"),
+  deleteExpenseRequest,
 );
 router.get(
   "/attendance/employees",

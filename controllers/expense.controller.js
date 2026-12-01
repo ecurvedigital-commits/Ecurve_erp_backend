@@ -262,10 +262,12 @@ const getTrainerExpenseRequests = async (req, res) => {
   }
 };
 
-const reviewExpense = async (req, res) => {
+const reviewExpense = async (req, res, forcedStatus = null) => {
   try {
     const { expenseId } = req.params;
-    const { status, comment = "" } = req.body || {};
+    const body = req.body || {};
+    const status = forcedStatus || body.status;
+    const { comment = "" } = body;
     if (!mongoose.isValidObjectId(expenseId)) {
       return res.status(400).json({
         success: false,
@@ -315,6 +317,47 @@ const reviewExpense = async (req, res) => {
       success: true,
       message: `Expense ${status}`,
       data: expense,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+const approveExpense = (req, res) => reviewExpense(req, res, "approved");
+
+const rejectExpense = (req, res) => reviewExpense(req, res, "rejected");
+
+const deleteExpenseRequest = async (req, res) => {
+  try {
+    const { expenseId } = req.params;
+    if (!mongoose.isValidObjectId(expenseId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid expenseId is required",
+      });
+    }
+
+    const expense = await Expense.findOneAndDelete({
+      _id: expenseId,
+      assignedTrainerIds: req.user.userId,
+      submittedByRole: "employee",
+      status: "pending",
+    });
+    if (!expense) {
+      return res.status(404).json({
+        success: false,
+        message:
+          "Pending employee expense assigned to you was not found; approved or rejected expenses cannot be deleted",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Pending expense request deleted",
+      data: { expenseId: expense._id },
     });
   } catch (error) {
     return res.status(500).json({
@@ -443,6 +486,9 @@ module.exports = {
   getMyExpenses,
   getTrainerExpenseRequests,
   reviewExpense,
+  approveExpense,
+  rejectExpense,
+  deleteExpenseRequest,
   getTrainerExpenses,
   getAdminExpenses,
 };
