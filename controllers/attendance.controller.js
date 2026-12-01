@@ -410,6 +410,7 @@ const getTrainerAttendanceEmployees = async (req, res) => {
     const users = await User.find({
       $or: [
         { role: "employee" },
+        { role: "marketing_employee" },
         { _id: req.user.userId },
       ],
     })
@@ -758,6 +759,7 @@ const getAttendanceRecords = async (req, res) => {
       const visibleUsers = await User.find({
         $or: [
           { role: "employee" },
+          { role: "marketing_employee" },
           { _id: req.user.userId },
         ],
       })

@@ -17,7 +17,8 @@ Returns the signed-in trainer's attendance for today.
 
 `GET /api/trainer/attendance/employees`
 
-Returns the employee selector including the signed-in trainer with `isSelf: true`.
+Returns employees, marketing employees, and the signed-in trainer with
+`isSelf: true` on the trainer's own entry.
 
 `GET /api/trainer/attendance/records?userId=<trainerUserId>&view=daily&date=29&month=November&year=2026`
 
@@ -31,13 +32,13 @@ Only the signed-in trainer can be selected on trainer-specific record routes.
 
 `GET /api/attendance/trainer/employees`
 
-Returns all employees and the signed-in trainer, excluding admins. Each entry has `isSelf` to identify the trainer's own attendance.
+Returns employees, marketing employees, and the signed-in trainer, excluding admins and other trainers. Each entry has `isSelf` to identify the trainer's own attendance.
 
 ## View attendance
 
 `GET /api/attendance/records?view=daily&date=29&month=November&year=2026&userId=<userId>`
 
-The trainer can select an employee or their own user ID. Omitting `userId` returns attendance for all employees and the signed-in trainer. Admin and other trainer records are not included. Use `view=monthly` with `month` and `year` to see the selected month.
+The trainer can select an employee, marketing employee, or their own user ID. Omitting `userId` returns attendance for all employees, marketing employees, and the signed-in trainer. Admin and other trainer records are not included. Use `view=monthly` with `month` and `year` to see the selected month.
 
 ## Correct attendance and punch times
 
@@ -72,4 +73,4 @@ Unapproved leave days count as absences. If absences exceed 3 days in a month, t
 
 ## HRMS dashboard access
 
-Trainers can also use `GET /api/hrms/employees` and the monthly/yearly report endpoints. The employee selector includes employees, marketing employees, and the signed-in trainer, but excludes admins. A trainer may request reports only for employees, marketing employees, or themselves. Trainer responses include attendance and payroll data, with `payrollVisible: true`; admin records remain excluded.
+Trainers can also use `GET /api/hrms/employees` and the monthly/yearly report endpoints. The employee selector includes employees, marketing employees, and the signed-in trainer, but excludes admins. A trainer may request reports only for employees, marketing employees, or themselves. Trainer responses include attendance and payroll data, with `payrollVisible: true`; admin and other trainer records remain excluded.
