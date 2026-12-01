@@ -53,8 +53,9 @@ with `{ "status": "approved" }` or `{ "status": "rejected" }`.
 
 `DELETE /api/trainer/expenses/:expenseId`
 
-Deletes a pending employee request assigned to the signed-in trainer. Approved
-and rejected records cannot be deleted, preserving the expense review history.
+Deletes the trainer's own expense or a pending employee request assigned to
+them. Approved or rejected employee expenses cannot be deleted, preserving the
+admin's expense history.
 
 `POST /api/trainer/expenses`
 
@@ -63,7 +64,10 @@ Creates the trainer's own expense directly as approved. It uses the same
 
 `GET /api/trainer/expenses?month=12&year=2026`
 
-Returns the signed-in trainer's own expenses.
+Returns the signed-in trainer's own expenses plus assigned employees'
+pending/approved expense requests for the month. Use `status=pending`,
+`status=approved`, `status=rejected`, or `status=all` to filter; the default
+`status=active` includes pending and approved entries.
 
 ## Admin
 

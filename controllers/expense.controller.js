@@ -342,21 +342,29 @@ const deleteExpenseRequest = async (req, res) => {
 
     const expense = await Expense.findOneAndDelete({
       _id: expenseId,
-      assignedTrainerIds: req.user.userId,
-      submittedByRole: "employee",
-      status: "pending",
+      $or: [
+        {
+          assignedTrainerIds: req.user.userId,
+          submittedByRole: "employee",
+          status: "pending",
+        },
+        {
+          userId: req.user.userId,
+          submittedByRole: "trainer",
+        },
+      ],
     });
     if (!expense) {
       return res.status(404).json({
         success: false,
         message:
-          "Pending employee expense assigned to you was not found; approved or rejected expenses cannot be deleted",
+          "Expense was not found, is not assigned to you, or cannot be deleted",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Pending expense request deleted",
+      message: "Expense deleted",
       data: { expenseId: expense._id },
     });
   } catch (error) {
@@ -377,10 +385,40 @@ const getTrainerExpenses = async (req, res) => {
       });
     }
 
-    const expenses = await Expense.find({
+    const status = req.query.status || "active";
+    if (!["active", "pending", "approved", "rejected", "all"].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "status must be active, pending, approved, rejected, or all",
+      });
+    }
+
+    const statusFilter =
+      status === "active"
+        ? { $in: ["pending", "approved"] }
+        : status === "all"
+          ? null
+          : status;
+    const ownExpenseFilter = {
       userId: req.user.userId,
+      submittedByRole: "trainer",
+    };
+    const assignedEmployeeExpenseFilter = {
+      assignedTrainerIds: req.user.userId,
+      submittedByRole: "employee",
+    };
+    if (statusFilter) {
+      ownExpenseFilter.status = statusFilter;
+      assignedEmployeeExpenseFilter.status = statusFilter;
+    }
+
+    const expenses = await Expense.find({
       expenseDate: { $gte: monthRange.start, $lt: monthRange.end },
+      $or: [ownExpenseFilter, assignedEmployeeExpenseFilter],
     })
+      .populate("userId", "name email role department")
+      .populate("assignedTrainerIds", "name email")
       .populate("reviewedBy", "name email role")
       .sort({ expenseDate: -1, createdAt: -1 });
 
@@ -389,6 +427,13 @@ const getTrainerExpenses = async (req, res) => {
       month: monthRange.month,
       year: monthRange.year,
       count: expenses.length,
+      summary: {
+        pendingCount: expenses.filter((expense) => expense.status === "pending")
+          .length,
+        approvedCount: expenses.filter(
+          (expense) => expense.status === "approved",
+        ).length,
+      },
       data: expenses,
     });
   } catch (error) {
