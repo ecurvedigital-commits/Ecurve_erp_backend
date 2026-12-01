@@ -7,6 +7,7 @@ const {
   getMeetingCoordinatorTasks,
   getMeetingCoordinatorTaskSummary,
   getApprovedLeadGeneratorLeads,
+  getMeetingCoordinatorLeadGeneratorSubmissions,
   updateApprovedLeadMeetingStatus,
   replaceApprovedLeadMeetingScreenshot,
   removeApprovedLeadMeetingScreenshot,
@@ -28,6 +29,10 @@ router.use(
 
 router.get("/dashboard", getMeetingCoordinatorDashboard);
 router.get("/tasks/summary", getMeetingCoordinatorTaskSummary);
+router.get(
+  "/lead-generator-submissions",
+  getMeetingCoordinatorLeadGeneratorSubmissions,
+);
 router.get("/approved-leads", getApprovedLeadGeneratorLeads);
 router.patch(
   "/approved-leads/:leadId/meeting-status",

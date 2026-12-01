@@ -166,6 +166,19 @@ Response (`200`):
 }
 ```
 
+## Lead Generator submissions
+
+`GET /api/meeting-coordinator/lead-generator-submissions?month=2026-11&status=pending`
+
+Returns Lead Generator submissions for all statuses by default, including
+trainer-pending submissions. Optional filters: `month` (`YYYY-MM`) and `status`
+(`pending`, `approved`, or `rejected`). Each result includes the Lead
+Generator's name, submission date, title, description, screenshot URL, and
+trainer review status. Meeting status is only populated after trainer approval.
+
+The Meeting Coordinator can view submissions before approval, but can update
+meeting status or meeting screenshots only after a Trainer approves the lead.
+
 ## Trainer-approved Lead Generator leads
 
 When a Trainer approves a Lead Generator submission, it automatically appears

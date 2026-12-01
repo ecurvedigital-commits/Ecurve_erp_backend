@@ -350,6 +350,65 @@ const getApprovedLeadGeneratorLeads = async (req, res) => {
   }
 };
 
+const getMeetingCoordinatorLeadGeneratorSubmissions = async (req, res) => {
+  try {
+    const filter = {};
+    if (req.query.month !== undefined) {
+      if (!isValidMonth(req.query.month)) {
+        return res.status(400).json({
+          success: false,
+          message: "month must be in YYYY-MM format",
+        });
+      }
+      filter.taskDate = {
+        $gte: `${req.query.month}-01`,
+        $lte: `${req.query.month}-31`,
+      };
+    }
+    if (req.query.status !== undefined) {
+      const status = String(req.query.status).toLowerCase();
+      if (!["pending", "approved", "rejected"].includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "status must be pending, approved, or rejected",
+        });
+      }
+      filter.status = status;
+    }
+
+    const submissions = await LeadGeneratorTask.find(filter)
+      .select(
+        "leadGeneratorId taskDate title description screenshotUrl status reviewedBy reviewedAt reviewComment meetingStatus meetingStatusScreenshotUrl meetingStatusUpdatedBy meetingStatusUpdatedAt createdAt updatedAt",
+      )
+      .populate("leadGeneratorId", "name email phone")
+      .populate("reviewedBy", "name email role")
+      .populate("meetingStatusUpdatedBy", "name email role")
+      .sort({ taskDate: -1, createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      total: submissions.length,
+      submissions: submissions.map((submission) => ({
+        ...submission,
+        meetingStatus:
+          submission.status === "approved"
+            ? submission.meetingStatus || "pending"
+            : null,
+        meetingStatusScreenshotUrl:
+          submission.status === "approved"
+            ? submission.meetingStatusScreenshotUrl || null
+            : null,
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 const updateApprovedLeadMeetingStatus = async (req, res) => {
   try {
     const { leadId } = req.params;
@@ -801,6 +860,7 @@ module.exports = {
   getMeetingCoordinatorTasks,
   getMeetingCoordinatorTaskSummary,
   getApprovedLeadGeneratorLeads,
+  getMeetingCoordinatorLeadGeneratorSubmissions,
   updateApprovedLeadMeetingStatus,
   replaceApprovedLeadMeetingScreenshot,
   removeApprovedLeadMeetingScreenshot,
