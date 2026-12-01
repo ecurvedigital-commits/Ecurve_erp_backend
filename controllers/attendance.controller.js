@@ -492,13 +492,14 @@ const correctTrainerAttendance = async (req, res) => {
     const user = await User.findById(targetUserId).select("_id role");
     if (
       !user ||
-      (user.role !== "employee" &&
+      (!["employee", "marketing_employee"].includes(user.role) &&
         !(user.role === "trainer" &&
           user._id.toString() === req.user.userId.toString()))
     ) {
       return res.status(403).json({
         success: false,
-        message: "You can correct only your own or an employee's attendance",
+        message:
+          "You can correct only your own or an employee's attendance",
       });
     }
 

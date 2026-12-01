@@ -44,7 +44,7 @@ The trainer can select an employee, marketing employee, or their own user ID. Om
 
 `PATCH /api/attendance/trainer/records/:attendanceId/correction`
 
-The trainer can correct an existing attendance record belonging to themselves or an employee. This also supports backdated records; no current-date restriction is applied. Punch times can be corrected even when the original record had no punch-in.
+The trainer can correct an existing attendance record belonging to themselves, an employee, or a marketing employee. This also supports backdated records; no current-date restriction is applied. Punch times can be corrected even when the original record had no punch-in.
 
 ```json
 {
@@ -59,7 +59,7 @@ To mark a date when no attendance row exists, use `PATCH /api/attendance/trainer
 
 ```json
 {
-  "userId": "<employeeId>",
+  "userId": "<employeeOrMarketingEmployeeId>",
   "date": "2026-11-29",
   "attendanceStatus": "present"
 }
