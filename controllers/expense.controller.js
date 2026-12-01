@@ -186,26 +186,34 @@ const createExpense = async (req, role) => {
 
 const getMyExpenses = async (req, res) => {
   try {
-    const monthRange = parseMonthRange(req.query);
-    if (!monthRange) {
+    const hasMonthFilter =
+      req.query.month !== undefined || req.query.year !== undefined;
+    const monthRange = hasMonthFilter ? parseMonthRange(req.query) : null;
+    if (hasMonthFilter && !monthRange) {
       return res.status(400).json({
         success: false,
         message: "month must be 1-12 and year must be a valid year",
       });
     }
 
-    const expenses = await Expense.find({
-      userId: req.user.userId,
-      expenseDate: { $gte: monthRange.start, $lt: monthRange.end },
-    })
+    const filter = { userId: req.user.userId };
+    if (monthRange) {
+      filter.expenseDate = {
+        $gte: monthRange.start,
+        $lt: monthRange.end,
+      };
+    }
+
+    const expenses = await Expense.find(filter)
       .populate("reviewedBy", "name email role")
       .populate("assignedTrainerIds", "name email")
       .sort({ expenseDate: -1, createdAt: -1 });
 
     return res.status(200).json({
       success: true,
-      month: monthRange.month,
-      year: monthRange.year,
+      ...(monthRange
+        ? { month: monthRange.month, year: monthRange.year }
+        : { period: "all" }),
       count: expenses.length,
       data: expenses,
     });

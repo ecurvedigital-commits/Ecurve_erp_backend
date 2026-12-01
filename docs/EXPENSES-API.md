@@ -24,10 +24,11 @@ The expense is created as `pending` and sent to the employee's currently
 assigned active trainer(s). If no assigned active trainer exists, the API
 returns `409` and does not create an unreviewable request.
 
-`GET /api/employee/expenses?month=12&year=2026`
+`GET /api/employee/expenses`
 
-Returns the signed-in employee's expenses for the month, including approval
-status and reviewer information.
+Returns all expenses created by the signed-in employee, including pending,
+approved, and rejected status, purchase date, and reviewer information. To
+filter by month, use `GET /api/employee/expenses?month=12&year=2026`.
 
 ## Trainer
 
