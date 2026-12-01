@@ -246,13 +246,17 @@ const getTrainerExpenseRequests = async (req, res) => {
       .populate("userId", "name email role department")
       .populate("reviewedBy", "name email role")
       .sort({ expenseDate: -1, createdAt: -1 });
+    const data = expenses.map((expense) => ({
+      ...expense.toObject(),
+      canDelete: true,
+    }));
 
     return res.status(200).json({
       success: true,
       month: monthRange.month,
       year: monthRange.year,
       count: expenses.length,
-      data: expenses,
+      data,
     });
   } catch (error) {
     return res.status(500).json({
@@ -346,7 +350,6 @@ const deleteExpenseRequest = async (req, res) => {
         {
           assignedTrainerIds: req.user.userId,
           submittedByRole: "employee",
-          status: "pending",
         },
         {
           userId: req.user.userId,
@@ -357,8 +360,7 @@ const deleteExpenseRequest = async (req, res) => {
     if (!expense) {
       return res.status(404).json({
         success: false,
-        message:
-          "Expense was not found, is not assigned to you, or cannot be deleted",
+        message: "Expense was not found or is not assigned to you",
       });
     }
 
@@ -421,6 +423,10 @@ const getTrainerExpenses = async (req, res) => {
       .populate("assignedTrainerIds", "name email")
       .populate("reviewedBy", "name email role")
       .sort({ expenseDate: -1, createdAt: -1 });
+    const data = expenses.map((expense) => ({
+      ...expense.toObject(),
+      canDelete: true,
+    }));
 
     return res.status(200).json({
       success: true,
@@ -434,7 +440,7 @@ const getTrainerExpenses = async (req, res) => {
           (expense) => expense.status === "approved",
         ).length,
       },
-      data: expenses,
+      data,
     });
   } catch (error) {
     return res.status(500).json({

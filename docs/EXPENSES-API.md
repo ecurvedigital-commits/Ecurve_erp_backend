@@ -35,7 +35,7 @@ status and reviewer information.
 
 Lists pending requests assigned to the signed-in trainer. Add
 `status=approved`, `status=rejected`, or `status=all` to filter reviewed
-requests.
+requests. Each assigned request has `canDelete: true`.
 
 `PATCH /api/trainer/expenses/:expenseId/approve`
 
@@ -53,9 +53,9 @@ with `{ "status": "approved" }` or `{ "status": "rejected" }`.
 
 `DELETE /api/trainer/expenses/:expenseId`
 
-Deletes the trainer's own expense or a pending employee request assigned to
-them. Approved or rejected employee expenses cannot be deleted, preserving the
-admin's expense history.
+Deletes the trainer's own expense or any expense submitted by an employee
+assigned to them, regardless of approval status. Deleted records are also
+removed from the admin expense list.
 
 `POST /api/trainer/expenses`
 
@@ -67,7 +67,8 @@ Creates the trainer's own expense directly as approved. It uses the same
 Returns the signed-in trainer's own expenses plus assigned employees'
 pending/approved expense requests for the month. Use `status=pending`,
 `status=approved`, `status=rejected`, or `status=all` to filter; the default
-`status=active` includes pending and approved entries.
+`status=active` includes pending and approved entries. Each listed item has
+`canDelete: true`.
 
 ## Admin
 
