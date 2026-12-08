@@ -27,6 +27,7 @@ const createTaskAssignmentNotification = (task, employeeId, trainerId) =>
     recipientId: employeeId,
     senderId: trainerId,
     projectId: task.projectId,
+    clientProjectId: task.clientProjectId,
     taskId: task._id,
     type: "task_assigned",
     title: "New task assigned",
@@ -92,10 +93,14 @@ const createTrainerTask = async (req, res) => {
       description,
       frequency,
       dueDate,
+      clientProjectId,
+      priority,
     } = req.body;
 
+    // A task belongs to a client project or to one of the trainer's projects.
+    const isClientProject = mongoose.isValidObjectId(clientProjectId);
     if (
-      !mongoose.isValidObjectId(projectId) ||
+      (!isClientProject && !mongoose.isValidObjectId(projectId)) ||
       !mongoose.isValidObjectId(employeeId) ||
       typeof title !== "string" ||
       !title.trim() ||
@@ -105,7 +110,7 @@ const createTrainerTask = async (req, res) => {
       return res.status(400).json({
         success: false,
         message:
-          "Valid projectId, employeeId, title, and description are required",
+          "Valid project, employeeId, title, and description are required",
       });
     }
 
@@ -126,7 +131,9 @@ const createTrainerTask = async (req, res) => {
     }
 
     const [project, employee] = await Promise.all([
-      Project.findOne({ _id: projectId, trainerId: req.user.userId }),
+      isClientProject
+        ? ClientProject.findById(clientProjectId)
+        : Project.findOne({ _id: projectId, trainerId: req.user.userId }),
       User.findOne({
         _id: employeeId,
         role: "employee",
@@ -148,7 +155,7 @@ const createTrainerTask = async (req, res) => {
       });
     }
 
-    const taskDueDate = dueDate || project.deadline;
+    const taskDueDate = dueDate || project.deadline || null;
     if (
       isValidDateOnly(project.deadline) &&
       taskDueDate > project.deadline
@@ -160,7 +167,12 @@ const createTrainerTask = async (req, res) => {
     }
 
     const task = await Task.create({
-      projectId: project._id,
+      ...(isClientProject
+        ? { clientProjectId: project._id }
+        : { projectId: project._id }),
+      ...(["Low", "Medium", "High", "Urgent"].includes(priority) && {
+        priority,
+      }),
       projectName: project.projectName,
       trainerId: req.user.userId,
       employeeId: employee._id,
@@ -170,6 +182,14 @@ const createTrainerTask = async (req, res) => {
       frequency: normalizedFrequency,
       dueDate: taskDueDate,
     });
+
+    if (isClientProject) {
+      await ClientProjectAssignment.updateOne(
+        { clientProjectId: project._id, employeeId: employee._id },
+        { $setOnInsert: { trainerId: req.user.userId } },
+        { upsert: true },
+      );
+    }
 
     try {
       await createTaskAssignmentNotification(task, employee._id, req.user.userId);

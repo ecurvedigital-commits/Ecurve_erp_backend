@@ -19,6 +19,7 @@ const invoiceRoutes = require("./routes/invoice.routes"); // Naya Invoice route 
 const marketingRoutes = require("./routes/marketing.routes");
 const meetingCoordinatorRoutes = require("./routes/meetingCoordinator.routes");
 const leadGeneratorRoutes = require("./routes/leadGenerator.routes");
+const chatRoutes = require("./routes/chat.routes");
 
 const app = express();
 
@@ -44,6 +45,7 @@ app.use("/api/invoices", invoiceRoutes); // Naya Invoice route yahan mount kiya 
 app.use("/api/marketing", marketingRoutes);
 app.use("/api/meeting-coordinator", meetingCoordinatorRoutes);
 app.use("/api/lead-generator", leadGeneratorRoutes);
+app.use("/api/chat", chatRoutes);
 
 app.get("/", (req, res) => {
   res.json({

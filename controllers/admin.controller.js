@@ -774,8 +774,29 @@ const getAdminTodayProjectTasks = async (req, res) => {
   try {
     const start = new Date(`${getIndiaDate()}T00:00:00+05:30`);
     const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+    const today = { $gte: start, $lt: end };
+    // Trainer tasks that are still open, or were given or changed today.
+    const trainerIds = await User.distinct("_id", { role: "trainer" });
+    const assignedTasks = await Task.find({
+      assignedBy: { $in: trainerIds },
+      employeeId: { $ne: null },
+      $or: [
+        { status: { $nin: ["Completed", "Rejected"] } },
+        { createdAt: today },
+        { updatedAt: today },
+      ],
+    })
+      .select(
+        "employeeId clientProjectId projectName title description status priority dueDate assignedBy createdAt",
+      )
+      .populate("employeeId", "name designation department")
+      .populate("clientProjectId", "clientName projectName")
+      .populate("assignedBy", "name")
+      .sort({ createdAt: -1 })
+      .lean();
+
     const tasks = await EmployeeProjectTask.find({
-      createdAt: { $gte: start, $lt: end },
+      createdAt: today,
     })
       .select(
         "employeeId clientProjectId title description screenshotUrl createdAt",
@@ -785,7 +806,9 @@ const getAdminTodayProjectTasks = async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    return res.status(200).json({ success: true, data: tasks });
+    return res
+      .status(200)
+      .json({ success: true, data: tasks, assignedTasks });
   } catch (error) {
     return res.status(500).json({
       success: false,
