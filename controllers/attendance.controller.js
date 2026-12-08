@@ -125,7 +125,8 @@ const punchOut = async (req, res) => {
     const attendance = await Attendance.findOne({
       userId,
       status: "punched-in",
-    }).sort({ createdAt: -1 });
+      punchInTime: { $ne: null },
+    }).sort({ punchInTime: -1 });
 
     if (!attendance)
       return res
@@ -408,13 +409,9 @@ const getTrainerAttendanceEmployees = async (req, res) => {
     }
 
     const users = await User.find({
-      $or: [
-        { role: "employee" },
-        { role: "marketing_employee" },
-        { _id: req.user.userId },
-      ],
+      $or: [{ role: { $ne: "admin" } }, { _id: req.user.userId }],
     })
-      .select("_id name email role department")
+      .select("_id name email role department designation isActive")
       .sort({ name: 1 })
       .lean();
 
@@ -490,16 +487,10 @@ const correctTrainerAttendance = async (req, res) => {
       });
     }
     const user = await User.findById(targetUserId).select("_id role");
-    if (
-      !user ||
-      (!["employee", "marketing_employee"].includes(user.role) &&
-        !(user.role === "trainer" &&
-          user._id.toString() === req.user.userId.toString()))
-    ) {
+    if (!user || user.role === "admin") {
       return res.status(403).json({
         success: false,
-        message:
-          "You can correct only your own or an employee's attendance",
+        message: "You can correct only a staff member's attendance",
       });
     }
 
@@ -759,11 +750,7 @@ const getAttendanceRecords = async (req, res) => {
     let trainerVisibleUserIds;
     if (req.user.role === "trainer") {
       const visibleUsers = await User.find({
-        $or: [
-          { role: "employee" },
-          { role: "marketing_employee" },
-          { _id: req.user.userId },
-        ],
+        $or: [{ role: { $ne: "admin" } }, { _id: req.user.userId }],
       })
         .select("_id")
         .lean();

@@ -26,6 +26,7 @@ const {
   setAdminProjectOnboardingTarget,
   getAdminProjectOnboardingSummary,
   getAdminProjectStatus,
+  getAdminTodayProjectTasks,
   getAdminProjectProductivityEmployees,
   getAdminEmployeeProjectProductivity,
   getAdminEmployeeDailyProjectTasks,
@@ -183,6 +184,7 @@ router.get("/users", isAdmin, getAllUsers);
 router.get("/expenses", isAdmin, getAdminExpenses);
 router.get("/dashboard", isAdmin, getAdminDashboard);
 router.get("/project-status", isAdmin, getAdminProjectStatus);
+router.get("/today-project-tasks", isAdmin, getAdminTodayProjectTasks);
 router.put(
   "/project-onboarding-targets/:month",
   isAdmin,

@@ -1,3 +1,4 @@
+const EmployeeProjectTask = require("../models/employeeProjectTask.model");
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -762,6 +763,31 @@ const getAdminDashboard = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+// Project tasks uploaded by all employees today (India time).
+const getAdminTodayProjectTasks = async (req, res) => {
+  try {
+    const start = new Date(`${getIndiaDate()}T00:00:00+05:30`);
+    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+    const tasks = await EmployeeProjectTask.find({
+      createdAt: { $gte: start, $lt: end },
+    })
+      .select(
+        "employeeId clientProjectId title description screenshotUrl createdAt",
+      )
+      .populate("employeeId", "name designation department")
+      .populate("clientProjectId", "clientName projectName")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({ success: true, data: tasks });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -1616,6 +1642,7 @@ module.exports = {
   setAdminProjectOnboardingTarget,
   getAdminProjectOnboardingSummary,
   getAdminProjectStatus,
+  getAdminTodayProjectTasks,
   getAdminProjectProductivityEmployees,
   getAdminEmployeeProjectProductivity,
   getAdminEmployeeDailyProjectTasks,

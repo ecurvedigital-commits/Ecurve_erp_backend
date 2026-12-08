@@ -98,7 +98,8 @@ const hrPunchOut = async (req, res) => {
     const attendance = await Attendance.findOne({
       userId,
       status: "punched-in",
-    }).sort({ createdAt: -1 });
+      punchInTime: { $ne: null },
+    }).sort({ punchInTime: -1 });
 
     if (!attendance) {
       return res.status(400).json({
