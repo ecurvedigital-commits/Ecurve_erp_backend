@@ -11,6 +11,7 @@ const ContentCreatorContract = require("../models/contentCreatorContract.model")
 const ContentCreatorTask = require("../models/contentCreatorTask.model");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const ProjectOnboardingTarget = require("../models/projectOnboardingTarget.model");
+const { PROJECT_CATEGORY_KEYS } = require("../utils/projectCategories");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const {
   getProjectUploadProductivity,
@@ -769,17 +770,31 @@ const getAdminDashboard = async (req, res) => {
 const setAdminProjectOnboardingTarget = async (req, res) => {
   try {
     const { month } = req.params;
-    const { targetProjects } = req.body || {};
+    const { categoryTargets } = req.body || {};
     if (!isValidMonth(month)) {
       return res.status(400).json({
         success: false,
         message: "month must be in YYYY-MM format",
       });
     }
-    if (!Number.isInteger(targetProjects) || targetProjects < 1) {
+    const entries =
+      categoryTargets && typeof categoryTargets === "object"
+        ? Object.entries(categoryTargets)
+        : [];
+    const invalidEntry = entries.find(
+      ([key, value]) =>
+        !PROJECT_CATEGORY_KEYS.includes(key) ||
+        !Number.isInteger(value) ||
+        value < 0,
+    );
+    const targetProjects = invalidEntry
+      ? 0
+      : entries.reduce((sum, [, value]) => sum + value, 0);
+    if (invalidEntry || targetProjects < 1) {
       return res.status(400).json({
         success: false,
-        message: "targetProjects must be a positive whole number",
+        message:
+          "categoryTargets must contain whole numbers (0 or more) for known categories, with at least one above 0",
       });
     }
 
@@ -789,6 +804,7 @@ const setAdminProjectOnboardingTarget = async (req, res) => {
       {
         $set: {
           targetProjects,
+          categoryTargets,
           updatedBy: req.user.userId,
         },
         $setOnInsert: {

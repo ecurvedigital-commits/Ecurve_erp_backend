@@ -14,6 +14,12 @@ const projectOnboardingTargetSchema = new mongoose.Schema(
       min: 1,
       validate: Number.isInteger,
     },
+    // { website: 60, seo: 10, ... }. targetProjects is the sum of these.
+    categoryTargets: {
+      type: Map,
+      of: { type: Number, min: 0, validate: Number.isInteger },
+      default: {},
+    },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

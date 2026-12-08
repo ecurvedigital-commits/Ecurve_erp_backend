@@ -3,10 +3,11 @@ const ActiveClient = require("../models/activeClient.model");
 const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
 const EmployeeProjectTask = require("../models/employeeProjectTask.model");
 const mongoose = require("mongoose");
+const { PROJECT_CATEGORY_KEYS } = require("../utils/projectCategories");
 
 const saveClientProject = async (req, res) => {
   try {
-    const { clientName, projectName } = req.body || {};
+    const { clientName, projectName, category, description } = req.body || {};
     const normalizedClientName =
       typeof clientName === "string" ? clientName.trim() : "";
     const normalizedProjectName =
@@ -19,9 +20,18 @@ const saveClientProject = async (req, res) => {
       });
     }
 
+    if (!PROJECT_CATEGORY_KEYS.includes(category)) {
+      return res.status(400).json({
+        success: false,
+        message: `category must be one of: ${PROJECT_CATEGORY_KEYS.join(", ")}`,
+      });
+    }
+
     const newEntry = await ClientProject.create({
       clientName: normalizedClientName,
       projectName: normalizedProjectName,
+      category,
+      description: typeof description === "string" ? description.trim() : "",
     });
 
     return res.status(201).json({
@@ -46,7 +56,7 @@ const getClientProjectDropdown = async (req, res) => {
           { completionPercentage: { $exists: false } },
         ],
       },
-      "clientName projectName completionPercentage",
+      "clientName projectName category description completionPercentage",
     );
 
     return res.status(200).json({
@@ -94,7 +104,7 @@ const getClientProjectById = async (req, res) => {
 const updateClientProject = async (req, res) => {
   try {
     const { id } = req.params;
-    const { clientName, projectName } = req.body || {};
+    const { clientName, projectName, category, description } = req.body || {};
     const updates = {};
 
     if (!mongoose.isValidObjectId(id)) {
@@ -124,10 +134,30 @@ const updateClientProject = async (req, res) => {
       updates.projectName = projectName.trim();
     }
 
+    if (category !== undefined) {
+      if (!PROJECT_CATEGORY_KEYS.includes(category)) {
+        return res.status(400).json({
+          success: false,
+          message: `category must be one of: ${PROJECT_CATEGORY_KEYS.join(", ")}`,
+        });
+      }
+      updates.category = category;
+    }
+
+    if (description !== undefined) {
+      if (typeof description !== "string") {
+        return res.status(400).json({
+          success: false,
+          message: "description must be a string",
+        });
+      }
+      updates.description = description.trim();
+    }
+
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({
         success: false,
-        message: "At least one of clientName or projectName is required",
+        message: "At least one of clientName, projectName, category or description is required",
       });
     }
 

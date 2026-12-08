@@ -8,16 +8,21 @@ use India time. All endpoints require a bearer token.
 
 `PUT /api/admin/project-onboarding-targets/:month`
 
-Admin only. Use a `YYYY-MM` month and send a positive whole-number target:
+Admin only. Use a `YYYY-MM` month and send whole numbers per category:
 
 ```json
 {
-  "targetProjects": 100
+  "categoryTargets": { "website": 60, "seo": 10 }
 }
 ```
 
-The same endpoint creates the target if it does not exist and updates it
-otherwise. Trainers cannot create or change targets.
+Category keys: `active_client`, `erp_software`, `google_ads`, `meta_ads`,
+`custom_software`, `website`, `gmb`, `seo`. At least one must be above 0. The
+total `targetProjects` is calculated by the server. Trainers cannot change
+targets.
+
+`POST /api/client-project/add` requires `category` (one of the keys above) and
+accepts an optional `description`.
 
 ## Read a target and achievement summary
 
@@ -34,39 +39,22 @@ India time. `date` defaults to today for the current month; for a historical or
 future month, omit `date` to return no daily result. If provided, `date` must
 belong to `month`.
 
-The response includes the monthly target, number of projects created, remaining
-projects, and monthly status. Daily target is `floor(targetProjects / 26)`;
-daily achievement compares the selected day's projects against that threshold.
-Monthly status is `in_progress` until the month ends, then `target_missed` if
-the target was not reached. A reached target is `target_success`.
+## Daily target, delay and status
 
-## Dashboard summaries
+The monthly target is spread over every calendar day of the month: due by day
+`d` is `ceil(target * d / daysInMonth)`, and a day's target is the difference
+from the previous day. 60 in a 30-day month is 2 per day.
 
-`GET /api/admin/dashboard` and `GET /api/trainer/dashboard` each include a
-`projectOnboarding` object for the current month. Use the summary endpoints
-above to display another month or select a specific day.
+Each item of `categories` has `target`, `achieved`, `remaining`, `delayed`
+(due by the selected date minus uploaded by that date) and
+`daily { target, achieved, status }`.
 
-The summary object has this shape:
+Daily status: `target_success` (green), `partial` (orange), `target_missed`
+(red), `no_target_today`, `target_not_set`, `not_applicable`.
 
-```json
-{
-  "month": "2026-11",
-  "targetProjects": 100,
-  "achievedProjects": 10,
-  "remainingProjects": 90,
-  "daily": {
-    "date": "2026-11-18",
-    "targetProjects": 3,
-    "achievedProjects": 1,
-    "status": "target_missed"
-  },
-  "monthlyStatus": "in_progress",
-  "workingDaysPerMonth": 26,
-  "targetCreatedAt": "2026-10-25T10:00:00.000Z",
-  "targetUpdatedAt": "2026-10-25T10:00:00.000Z"
-}
-```
+`daily.projects` lists the uploads of the selected date.
+`uncategorizedProjects` counts this month's projects without a category; they
+do not count toward any category target.
 
-When no target exists, target-related counts are `null` and status is
-`target_not_set`. Daily status may also be `not_applicable` when the selected
-month has no default day.
+`GET /api/admin/dashboard` and `GET /api/trainer/dashboard` include the same
+object as `projectOnboarding` for the current month.
