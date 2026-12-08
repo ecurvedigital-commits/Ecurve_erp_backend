@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const ChatMessage = require("../models/chatMessage.model");
 const User = require("../models/user.model");
 const { emitChatMessage } = require("../utils/chatSocket");
+const { getGroupsForUser } = require("./chatGroup.controller");
 
 const serverError = (res, error) =>
   res
@@ -15,13 +16,14 @@ const invalidUser = (res) =>
 const getChatContacts = async (req, res) => {
   try {
     const me = new mongoose.Types.ObjectId(req.user.userId);
-    const [users, conversations] = await Promise.all([
+    const [users, conversations, groups] = await Promise.all([
       User.find({ _id: { $ne: me }, isActive: { $ne: false } })
         .select("name email role designation department")
         .sort({ name: 1 })
         .lean(),
       ChatMessage.aggregate([
-        { $match: { $or: [{ from: me }, { to: me }] } },
+        // group: null leaves out group messages
+        { $match: { group: null, $or: [{ from: me }, { to: me }] } },
         { $sort: { createdAt: -1 } },
         {
           $group: {
@@ -40,11 +42,13 @@ const getChatContacts = async (req, res) => {
           },
         },
       ]),
+      getGroupsForUser(me),
     ]);
 
     const byUser = new Map(conversations.map((c) => [String(c._id), c]));
     return res.status(200).json({
       success: true,
+      groups,
       data: users.map((user) => {
         const chat = byUser.get(String(user._id));
         return {

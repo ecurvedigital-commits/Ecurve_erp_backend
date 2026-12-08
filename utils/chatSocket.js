@@ -23,10 +23,12 @@ const initChatSocket = (server) => {
   return io;
 };
 
-const emitChatMessage = (message) => {
-  io?.to(String(message.from))
-    .to(String(message.to))
-    .emit("chat:message", message);
+const emitToUsers = (userIds, event, payload) => {
+  const rooms = userIds.map(String);
+  if (rooms.length) io?.to(rooms).emit(event, payload);
 };
 
-module.exports = { initChatSocket, emitChatMessage };
+const emitChatMessage = (message) =>
+  emitToUsers([message.from, message.to], "chat:message", message);
+
+module.exports = { initChatSocket, emitChatMessage, emitToUsers };
