@@ -38,7 +38,7 @@ const getTodayEmployeeAbsences = async () => {
     role: "employee",
     isActive: { $ne: false },
   })
-    .select("_id name email department employeeId")
+    .select("_id name email phone designation department employeeId")
     .sort({ name: 1 })
     .lean();
 

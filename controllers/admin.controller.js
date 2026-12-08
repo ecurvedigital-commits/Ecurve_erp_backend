@@ -12,6 +12,7 @@ const ContentCreatorTask = require("../models/contentCreatorTask.model");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const ProjectOnboardingTarget = require("../models/projectOnboardingTarget.model");
 const { PROJECT_CATEGORY_KEYS } = require("../utils/projectCategories");
+const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const {
   getProjectUploadProductivity,
@@ -761,6 +762,41 @@ const getAdminDashboard = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+// Every client project with its assigned employees. A project is complete once
+// its progress is marked 100%.
+const getAdminProjectStatus = async (req, res) => {
+  try {
+    const [projects, assignments] = await Promise.all([
+      ClientProject.find().sort({ createdAt: -1 }).lean(),
+      ClientProjectAssignment.find()
+        .populate("employeeId", "name email phone designation department")
+        .lean(),
+    ]);
+
+    const employeesByProject = new Map();
+    assignments.forEach(({ clientProjectId, employeeId }) => {
+      if (!employeeId) return; // the employee account was deleted
+      const key = String(clientProjectId);
+      if (!employeesByProject.has(key)) employeesByProject.set(key, []);
+      employeesByProject.get(key).push(employeeId);
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: projects.map((project) => ({
+        ...project,
+        completionPercentage: project.completionPercentage || 0,
+        employees: employeesByProject.get(String(project._id)) || [],
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message || "Server error",
     });
@@ -1579,6 +1615,7 @@ module.exports = {
   getAdminDashboard,
   setAdminProjectOnboardingTarget,
   getAdminProjectOnboardingSummary,
+  getAdminProjectStatus,
   getAdminProjectProductivityEmployees,
   getAdminEmployeeProjectProductivity,
   getAdminEmployeeDailyProjectTasks,
