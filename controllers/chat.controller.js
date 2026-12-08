@@ -17,7 +17,7 @@ const getChatContacts = async (req, res) => {
     const me = new mongoose.Types.ObjectId(req.user.userId);
     const [users, conversations] = await Promise.all([
       User.find({ _id: { $ne: me }, isActive: { $ne: false } })
-        .select("name role designation department")
+        .select("name email role designation department")
         .sort({ name: 1 })
         .lean(),
       ChatMessage.aggregate([
