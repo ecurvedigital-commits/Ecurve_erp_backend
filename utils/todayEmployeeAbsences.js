@@ -35,10 +35,11 @@ const getTodayInIndia = () => {
 const getTodayEmployeeAbsences = async () => {
   const today = getTodayInIndia();
   const employees = await User.find({
-    role: "employee",
+    // Every staff role is expected to attend; only admins are left out.
+    role: { $ne: "admin" },
     isActive: { $ne: false },
   })
-    .select("_id name email phone designation department employeeId")
+    .select("_id name email phone role designation department employeeId")
     .sort({ name: 1 })
     .lean();
 
