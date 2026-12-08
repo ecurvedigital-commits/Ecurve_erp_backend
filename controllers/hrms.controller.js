@@ -674,6 +674,11 @@ const getHrmsYearlyReport = async (req, res) => {
             unpaidLeaveDays++;
           }
         } else {
+          const isUpcoming =
+            yearNum === reportToday.getFullYear() &&
+            mIdx === reportToday.getMonth() &&
+            d > reportToday.getDate();
+          if (isUpcoming) continue;
           absent++;
           const isFutureDate =
             yearNum > reportToday.getFullYear() ||

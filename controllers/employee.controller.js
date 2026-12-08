@@ -8,6 +8,7 @@ const Project = require("../models/project.model");
 const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
 const EmployeeProjectTask = require("../models/employeeProjectTask.model");
 const Salary = require("../models/salary");
+const { syncProjectProgress } = require("../utils/projectProgress");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const {
   getCasualLeaveQuota,
@@ -668,6 +669,11 @@ const uploadClientProjectTask = async (req, res) => {
       description: description.trim(),
       screenshotUrl,
     });
+
+    // The task is saved; a progress failure must not make the upload fail.
+    await syncProjectProgress(assignment.clientProjectId).catch((error) =>
+      console.error("Project progress update failed:", error.message),
+    );
 
     return res.status(201).json({
       success: true,
