@@ -214,6 +214,13 @@ const getActiveClientOptions = async (req, res) => {
   }
 };
 
+// The id may belong to an ActiveClient or to a ClientProject (the full client list).
+const findTargetClients = async (id) => {
+  const direct = await ActiveClient.findById(id);
+  if (direct) return [direct];
+  return ActiveClient.find({ clientProjectId: id }).sort({ createdAt: -1 });
+};
+
 const createActiveClientPromise = async (req, res) => {
   try {
     const { id } = req.params;
@@ -263,11 +270,23 @@ const createActiveClientPromise = async (req, res) => {
       assignee = resolved.user;
     }
 
-    const client = await ActiveClient.findById(id);
+    let client = (await findTargetClients(id))[0];
     if (!client) {
-      return res.status(404).json({
-        success: false,
-        message: "Active client not found",
+      // Client exists only as a ClientProject so far: keep its promises on a stub record.
+      const clientProject = await ClientProject.findById(id);
+      if (!clientProject) {
+        return res.status(404).json({
+          success: false,
+          message: "Client not found",
+        });
+      }
+      const now = new Date();
+      client = new ActiveClient({
+        clientProjectId: clientProject._id,
+        clientName: clientProject.clientName,
+        projectName: clientProject.projectName,
+        description: clientProject.description || "",
+        monthYear: `${now.toLocaleString("en-US", { month: "long", timeZone: "Asia/Kolkata" })} ${now.getFullYear()}`,
       });
     }
 
@@ -323,25 +342,42 @@ const getActiveClientPromises = async (req, res) => {
       });
     }
 
-    const client = await ActiveClient.findById(id)
-      .select("clientName projectName promises")
-      .populate("promises.createdBy", "name email")
-      .populate("promises.assignedTo", "name role")
-      .populate("promises.assignedBy", "name role");
-    if (!client) {
-      return res.status(404).json({
-        success: false,
-        message: "Active client not found",
+    const targets = await findTargetClients(id);
+    const ids = targets.map((item) => item._id);
+    const clients = ids.length
+      ? await ActiveClient.find({ _id: { $in: ids } })
+          .select("clientName projectName promises")
+          .populate("promises.assignedTo", "name role")
+          .populate("promises.assignedBy", "name role")
+      : [];
+    if (clients.length === 0) {
+      const clientProject = await ClientProject.findById(id).select(
+        "clientName projectName",
+      );
+      if (!clientProject) {
+        return res.status(404).json({
+          success: false,
+          message: "Client not found",
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        data: {
+          clientName: clientProject.clientName,
+          projectName: clientProject.projectName,
+          promises: [],
+        },
       });
     }
 
     return res.status(200).json({
       success: true,
       data: {
-        activeClientId: client._id,
-        clientName: client.clientName,
-        projectName: client.projectName,
-        promises: client.promises.map((item) => serializePromise(client, item)),
+        clientName: clients[0].clientName,
+        projectName: clients[0].projectName,
+        promises: clients.flatMap((client) =>
+          client.promises.map((item) => serializePromise(client, item)),
+        ),
       },
     });
   } catch (error) {
