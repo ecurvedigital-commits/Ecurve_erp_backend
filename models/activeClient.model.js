@@ -14,6 +14,27 @@ const taskSchema = new mongoose.Schema({
 const promiseSchema = new mongoose.Schema({
   promise: { type: String, required: true, trim: true },
   lastDate: { type: String, required: true },
+  // Every day (YYYY-MM-DD) on which this promise must be worked on.
+  dates: [{ type: String }],
+  completedDates: [{ type: String }],
+  status: {
+    type: String,
+    enum: ["pending", "completed"],
+    default: "pending",
+  },
+  assignedTo: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+  },
+  assignedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+  },
+  assignedAt: { type: Date, default: null },
+  completedAt: { type: Date, default: null },
+  completionNote: { type: String, trim: true, default: "" },
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "User",

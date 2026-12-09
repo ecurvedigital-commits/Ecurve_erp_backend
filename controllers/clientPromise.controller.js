@@ -1,0 +1,215 @@
+const mongoose = require("mongoose");
+const ActiveClient = require("../models/activeClient.model");
+const User = require("../models/user.model");
+const {
+  todayInIndia,
+  isValidDateOnly,
+  getPromiseDates,
+  refreshPromiseStatus,
+  serializePromise,
+  loadUsersMap,
+  notifyPromiseAssigned,
+  resolveAssignee,
+  ASSIGNABLE_ROLES,
+} = require("../utils/clientPromise");
+
+// Adds per-viewer permission flags so the UI never has to guess.
+const withPermissions = (row, user) => {
+  const mine = Boolean(row.assignedTo) && String(row.assignedTo._id) === String(user.userId);
+  return {
+    ...row,
+    mine,
+    canComplete: user.role === "admin" || mine,
+    canAssign:
+      row.status !== "completed" &&
+      (user.role === "admin" ||
+        (user.role === "trainer" && row.assignedTo?.role !== "admin")),
+  };
+};
+
+const fail = (res, status, message) =>
+  res.status(status).json({ success: false, message });
+
+// admin & trainer see every promise (trainers hand them out); employees only their own.
+const listPromises = async (req, res) => {
+  try {
+    const { role, userId } = req.user;
+    const filter =
+      role === "employee"
+        ? { "promises.assignedTo": userId }
+        : { "promises.0": { $exists: true } };
+
+    const clients = await ActiveClient.find(filter)
+      .select("clientName projectName clientProjectId promises")
+      .lean();
+    const usersById = await loadUsersMap(clients);
+
+    const rows = [];
+    clients.forEach((client) =>
+      client.promises.forEach((promise) => {
+        if (role === "employee" && String(promise.assignedTo) !== String(userId)) {
+          return;
+        }
+        rows.push(withPermissions(serializePromise(client, promise, usersById), req.user));
+      }),
+    );
+
+    rows.sort((a, b) => {
+      if (a.status !== b.status) return a.status === "pending" ? -1 : 1;
+      const nextA = a.dates.find((d) => !a.completedDates.includes(d)) || a.lastDate;
+      const nextB = b.dates.find((d) => !b.completedDates.includes(d)) || b.lastDate;
+      return String(nextA).localeCompare(String(nextB));
+    });
+
+    return res.status(200).json({
+      success: true,
+      today: todayInIndia(),
+      total: rows.length,
+      data: rows,
+    });
+  } catch (error) {
+    return fail(res, 500, error.message || "Server error");
+  }
+};
+
+const listAssignees = async (req, res) => {
+  try {
+    const roles = ASSIGNABLE_ROLES[req.user.role] || [];
+    const users = await User.find({
+      role: { $in: roles },
+      isActive: { $ne: false },
+    })
+      .select("_id name role designation")
+      .sort({ name: 1 })
+      .lean();
+    return res.status(200).json({
+      success: true,
+      selfId: req.user.userId,
+      data: users,
+    });
+  } catch (error) {
+    return fail(res, 500, error.message || "Server error");
+  }
+};
+
+const findPromise = async (req, res) => {
+  const { clientId, promiseId } = req.params;
+  if (!mongoose.isValidObjectId(clientId) || !mongoose.isValidObjectId(promiseId)) {
+    fail(res, 400, "Valid active client ID and promise ID are required");
+    return null;
+  }
+  const client = await ActiveClient.findById(clientId);
+  const promise = client?.promises.id(promiseId);
+  if (!promise) {
+    fail(res, 404, "Promise not found");
+    return null;
+  }
+  return { client, promise };
+};
+
+const respondWithPromise = async (req, res, client, promise, message) => {
+  const usersById = await loadUsersMap([client.toObject()]);
+  return res.status(200).json({
+    success: true,
+    message,
+    data: withPermissions(serializePromise(client, promise, usersById), req.user),
+  });
+};
+
+const assignPromise = async (req, res) => {
+  try {
+    const found = await findPromise(req, res);
+    if (!found) return null;
+    const { client, promise } = found;
+    const { assigneeId } = req.body || {};
+
+    const resolved = await resolveAssignee({ assigneeId, actor: req.user });
+    if (resolved.error) return fail(res, 400, resolved.error);
+
+    if (req.user.role !== "admin" && promise.assignedTo) {
+      const current = await User.findById(promise.assignedTo).select("role");
+      if (current?.role === "admin") {
+        return fail(res, 403, "This promise is assigned to the admin");
+      }
+    }
+    if (promise.status === "completed") {
+      return fail(res, 400, "This promise is already completed");
+    }
+
+    promise.assignedTo = resolved.user._id;
+    promise.assignedBy = req.user.userId;
+    promise.assignedAt = new Date();
+    await client.save();
+
+    await notifyPromiseAssigned({
+      client,
+      promise,
+      assigneeId: resolved.user._id,
+      senderId: req.user.userId,
+    });
+
+    return respondWithPromise(
+      req,
+      res,
+      client,
+      promise,
+      `Promise assigned to ${resolved.user.name}`,
+    );
+  } catch (error) {
+    return fail(res, 500, error.message || "Server error");
+  }
+};
+
+// Marks one scheduled day (default: today / first pending day) as done, or undoes it.
+const completePromise = async (req, res) => {
+  try {
+    const found = await findPromise(req, res);
+    if (!found) return null;
+    const { client, promise } = found;
+    const { date, note, undo } = req.body || {};
+
+    const isAssignee =
+      promise.assignedTo && String(promise.assignedTo) === String(req.user.userId);
+    if (req.user.role !== "admin" && !isAssignee) {
+      return fail(res, 403, "Only the assigned person can update this promise");
+    }
+
+    const dates = getPromiseDates(promise);
+    const done = new Set(promise.completedDates || []);
+    let target = date;
+    if (target !== undefined && !isValidDateOnly(target)) {
+      return fail(res, 400, "date must be a valid YYYY-MM-DD date");
+    }
+    if (!target) {
+      const today = todayInIndia();
+      target = dates.includes(today)
+        ? today
+        : dates.find((d) => !done.has(d)) || dates[dates.length - 1];
+    }
+    if (!dates.includes(target)) {
+      return fail(res, 400, "That date is not part of this promise");
+    }
+
+    if (undo) done.delete(target);
+    else done.add(target);
+    promise.completedDates = [...done];
+    if (typeof note === "string" && note.trim()) {
+      promise.completionNote = note.trim();
+    }
+    promise.completedAt = null;
+    refreshPromiseStatus(promise);
+    await client.save();
+
+    return respondWithPromise(
+      req,
+      res,
+      client,
+      promise,
+      promise.status === "completed" ? "Promise completed" : "Day marked as done",
+    );
+  } catch (error) {
+    return fail(res, 500, error.message || "Server error");
+  }
+};
+
+module.exports = { listPromises, listAssignees, assignPromise, completePromise };

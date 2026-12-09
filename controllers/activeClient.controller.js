@@ -4,6 +4,13 @@ const Task = require("../models/task.model");
 const User = require("../models/user.model");
 const mongoose = require("mongoose");
 const { uploadToCloudinary } = require("../config/cloudinary");
+const {
+  normalizeDates,
+  refreshPromiseStatus,
+  serializePromise,
+  notifyPromiseAssigned,
+  resolveAssignee,
+} = require("../utils/clientPromise");
 
 const isValidDateOnly = (value) => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -210,7 +217,7 @@ const getActiveClientOptions = async (req, res) => {
 const createActiveClientPromise = async (req, res) => {
   try {
     const { id } = req.params;
-    const { promise, lastDate } = req.body || {};
+    const { promise, lastDate, dates, assigneeId } = req.body || {};
 
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
@@ -226,11 +233,34 @@ const createActiveClientPromise = async (req, res) => {
       });
     }
 
-    if (!isValidDateOnly(lastDate)) {
+    let promiseDates = null;
+    if (dates !== undefined) {
+      promiseDates = normalizeDates(dates);
+      if (!promiseDates) {
+        return res.status(400).json({
+          success: false,
+          message: "dates must be a non-empty list of valid YYYY-MM-DD dates",
+        });
+      }
+    } else if (isValidDateOnly(lastDate)) {
+      promiseDates = [lastDate];
+    } else {
       return res.status(400).json({
         success: false,
         message: "lastDate must be a valid YYYY-MM-DD date",
       });
+    }
+
+    let assignee = null;
+    if (assigneeId) {
+      const resolved = await resolveAssignee({
+        assigneeId,
+        actor: { role: req.user.role },
+      });
+      if (resolved.error) {
+        return res.status(400).json({ success: false, message: resolved.error });
+      }
+      assignee = resolved.user;
     }
 
     const client = await ActiveClient.findById(id);
@@ -243,10 +273,27 @@ const createActiveClientPromise = async (req, res) => {
 
     client.promises.push({
       promise: promise.trim(),
-      lastDate,
+      lastDate: promiseDates[promiseDates.length - 1],
+      dates: promiseDates,
       createdBy: req.user.userId,
+      ...(assignee
+        ? {
+            assignedTo: assignee._id,
+            assignedBy: req.user.userId,
+            assignedAt: new Date(),
+          }
+        : {}),
     });
     await client.save();
+
+    if (assignee) {
+      await notifyPromiseAssigned({
+        client,
+        promise: client.promises[client.promises.length - 1],
+        assigneeId: assignee._id,
+        senderId: req.user.userId,
+      });
+    }
 
     return res.status(201).json({
       success: true,
@@ -278,7 +325,9 @@ const getActiveClientPromises = async (req, res) => {
 
     const client = await ActiveClient.findById(id)
       .select("clientName projectName promises")
-      .populate("promises.createdBy", "name email");
+      .populate("promises.createdBy", "name email")
+      .populate("promises.assignedTo", "name role")
+      .populate("promises.assignedBy", "name role");
     if (!client) {
       return res.status(404).json({
         success: false,
@@ -292,7 +341,7 @@ const getActiveClientPromises = async (req, res) => {
         activeClientId: client._id,
         clientName: client.clientName,
         projectName: client.projectName,
-        promises: client.promises,
+        promises: client.promises.map((item) => serializePromise(client, item)),
       },
     });
   } catch (error) {
@@ -306,7 +355,7 @@ const getActiveClientPromises = async (req, res) => {
 const updateActiveClientPromise = async (req, res) => {
   try {
     const { id, promiseId } = req.params;
-    const { promise, lastDate } = req.body || {};
+    const { promise, lastDate, dates } = req.body || {};
 
     if (
       !mongoose.isValidObjectId(id) ||
@@ -318,7 +367,7 @@ const updateActiveClientPromise = async (req, res) => {
       });
     }
 
-    if (promise === undefined && lastDate === undefined) {
+    if (promise === undefined && lastDate === undefined && dates === undefined) {
       return res.status(400).json({
         success: false,
         message: "At least one of promise or lastDate is required",
@@ -342,6 +391,14 @@ const updateActiveClientPromise = async (req, res) => {
       });
     }
 
+    const normalizedDates = dates !== undefined ? normalizeDates(dates) : null;
+    if (dates !== undefined && !normalizedDates) {
+      return res.status(400).json({
+        success: false,
+        message: "dates must be a non-empty list of valid YYYY-MM-DD dates",
+      });
+    }
+
     const client = await ActiveClient.findById(id);
     if (!client) {
       return res.status(404).json({
@@ -359,7 +416,21 @@ const updateActiveClientPromise = async (req, res) => {
     }
 
     if (promise !== undefined) clientPromise.promise = promise.trim();
-    if (lastDate !== undefined) clientPromise.lastDate = lastDate;
+    if (normalizedDates) {
+      clientPromise.dates = normalizedDates;
+      clientPromise.lastDate = normalizedDates[normalizedDates.length - 1];
+      const keep = new Set(normalizedDates);
+      clientPromise.completedDates = (clientPromise.completedDates || []).filter(
+        (date) => keep.has(date),
+      );
+    } else if (lastDate !== undefined) {
+      clientPromise.lastDate = lastDate;
+      clientPromise.dates = [lastDate];
+      clientPromise.completedDates = (clientPromise.completedDates || []).filter(
+        (date) => date === lastDate,
+      );
+    }
+    refreshPromiseStatus(clientPromise);
     await client.save();
 
     return res.status(200).json({

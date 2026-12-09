@@ -12,6 +12,7 @@ const taskRoutes = require("./routes/task.routes");
 const leaveRoutes = require("./routes/leave.routes");
 const announcementRoutes = require("./routes/announcement.routes");
 const activeClientRoutes = require("./routes/activeClient.routes");
+const clientPromiseRoutes = require("./routes/clientPromise.routes");
 const clientProjectRoutes = require("./routes/clientProject.routes");
 const hrmsRoutes = require("./routes/hrms.routes");
 const leadRoutes = require("./routes/lead.routes");
@@ -20,6 +21,7 @@ const marketingRoutes = require("./routes/marketing.routes");
 const meetingCoordinatorRoutes = require("./routes/meetingCoordinator.routes");
 const leadGeneratorRoutes = require("./routes/leadGenerator.routes");
 const chatRoutes = require("./routes/chat.routes");
+const projectReportRoutes = require("./routes/projectReport.routes");
 
 const app = express();
 
@@ -38,6 +40,7 @@ app.use("/api/tasks", taskRoutes);
 app.use("/api/leaves", leaveRoutes);
 app.use("/api/announcements", announcementRoutes);
 app.use("/api/active-clients", activeClientRoutes);
+app.use("/api/client-promises", clientPromiseRoutes);
 app.use("/api/client-project", clientProjectRoutes);
 app.use("/api/hrms", hrmsRoutes);
 app.use("/api/leads", leadRoutes);
@@ -46,6 +49,7 @@ app.use("/api/marketing", marketingRoutes);
 app.use("/api/meeting-coordinator", meetingCoordinatorRoutes);
 app.use("/api/lead-generator", leadGeneratorRoutes);
 app.use("/api/chat", chatRoutes);
+app.use("/api/reports", projectReportRoutes);
 
 app.get("/", (req, res) => {
   res.json({

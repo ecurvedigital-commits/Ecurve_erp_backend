@@ -29,7 +29,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["project_assigned", "task_assigned"],
+      enum: ["project_assigned", "task_assigned", "promise_assigned"],
       required: true,
     },
     title: { type: String, required: true, trim: true },
