@@ -535,6 +535,16 @@ const correctTrainerAttendance = async (req, res) => {
       });
     }
 
+    // Load the existing record first so an untouched punch time is preserved.
+    if (!attendance && requestedDateDetails) {
+      attendance = await Attendance.findOne({
+        userId: user._id,
+        date: requestedDateDetails.date,
+        month: requestedDateDetails.month,
+        year: requestedDateDetails.year,
+      });
+    }
+
     let dateDetails = requestedDateDetails;
     const parsePunchTime = (value) => {
       if (value === null) {
