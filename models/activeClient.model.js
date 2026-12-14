@@ -35,6 +35,16 @@ const promiseSchema = new mongoose.Schema({
   assignedAt: { type: Date, default: null },
   completedAt: { type: Date, default: null },
   completionNote: { type: String, trim: true, default: "" },
+  // Units finished so far, for promises such as "8 Reels".
+  doneCount: { type: Number, default: 0, min: 0 },
+  proofs: [
+    {
+      url: { type: String, required: true },
+      count: { type: Number, default: 1 },
+      by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+      at: { type: Date, default: Date.now },
+    },
+  ],
   // Screenshot uploaded as proof when the promise is completed.
   proofScreenshot: { type: String, default: "" },
   proofSubmittedAt: { type: Date, default: null },

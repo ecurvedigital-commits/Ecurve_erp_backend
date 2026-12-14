@@ -28,6 +28,12 @@ const getPromiseDates = (promise) =>
       ? [promise.lastDate]
       : [];
 
+// "8 Creatives" or "GMB_SEO_8 Post" means a target of 8; anything else is one job.
+const getTarget = (promise) => {
+  const match = /(\d+)\s*(creatives?|reels?|posts?|videos?)/i.exec(promise.promise || "");
+  return match ? Math.max(1, Number(match[1])) : 1;
+};
+
 const refreshPromiseStatus = (promise) => {
   const dates = getPromiseDates(promise);
   const done = new Set(promise.completedDates || []);
@@ -57,7 +63,12 @@ const serializePromise = (client, promise, usersById = new Map()) => {
     .map(pick)
     .filter(Boolean)
     .filter((user, i, list) => i === 0 || String(user._id) !== String(list[i - 1]._id));
+  const target = getTarget(promise);
   return {
+    target,
+    doneCount:
+      promise.status === "completed" ? target : Math.min(promise.doneCount || 0, target),
+    proofs: (promise.proofs || []).map(({ url, count, at }) => ({ url, count, at })),
     assignmentChain,
     proofScreenshot: promise.proofScreenshot || "",
     proofSubmittedAt: promise.proofSubmittedAt || null,
@@ -112,7 +123,7 @@ const notifyPromiseAssigned = async ({ client, promise, assigneeId, senderId }) 
 };
 
 // Tells the admins, and whoever handed the promise out, that it is done.
-const notifyPromiseCompleted = async ({ client, promise, senderId }) => {
+const notifyPromiseCompleted = async ({ client, promise, senderId, progress = "" }) => {
   const admins = await User.find({ role: "admin", isActive: { $ne: false } }).select("_id");
   const recipients = new Set(admins.map((admin) => String(admin._id)));
   if (promise.assignedBy) recipients.add(String(promise.assignedBy));
@@ -124,8 +135,8 @@ const notifyPromiseCompleted = async ({ client, promise, senderId }) => {
       senderId,
       clientProjectId: client.clientProjectId || null,
       type: "promise_completed",
-      title: "Client promise completed",
-      message: `Client "${client.clientName}" (${client.projectName}): ${promise.promise} is completed.`,
+      title: progress ? "Client promise progress" : "Client promise completed",
+      message: `Client "${client.clientName}" (${client.projectName}): ${promise.promise} ${progress ? `is at ${progress}` : "is completed"}.`,
     })),
   );
 };
@@ -133,7 +144,7 @@ const notifyPromiseCompleted = async ({ client, promise, senderId }) => {
 // Which roles may receive a promise from the given role.
 const ASSIGNABLE_ROLES = {
   admin: ["admin", "trainer", "employee"],
-  trainer: ["trainer", "employee"],
+  trainer: ["admin", "trainer", "employee"],
 };
 
 const resolveAssignee = async ({ assigneeId, actor }) => {
@@ -157,6 +168,7 @@ module.exports = {
   todayInIndia,
   normalizeDates,
   getPromiseDates,
+  getTarget,
   refreshPromiseStatus,
   serializePromise,
   loadUsersMap,

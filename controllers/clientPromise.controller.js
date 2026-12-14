@@ -1,11 +1,13 @@
 const mongoose = require("mongoose");
 const ActiveClient = require("../models/activeClient.model");
 const User = require("../models/user.model");
+const ClientProject = require("../models/clientProject.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const {
   todayInIndia,
   isValidDateOnly,
   getPromiseDates,
+  getTarget,
   refreshPromiseStatus,
   serializePromise,
   loadUsersMap,
@@ -25,7 +27,9 @@ const withPermissions = (row, user) => {
     canAssign:
       row.status !== "completed" &&
       (user.role === "admin" ||
-        (user.role === "trainer" && row.assignedTo?.role !== "admin")),
+        (user.role === "trainer" &&
+          (row.assignedTo?.role !== "admin" ||
+            String(row.assignedBy?._id) === String(user.userId)))),
   };
 };
 
@@ -81,7 +85,7 @@ const listAssignees = async (req, res) => {
       role: { $in: roles },
       isActive: { $ne: false },
     })
-      .select("_id name role designation")
+      .select("_id name email role designation")
       .sort({ name: 1 })
       .lean();
     return res.status(200).json({
@@ -89,6 +93,19 @@ const listAssignees = async (req, res) => {
       selfId: req.user.userId,
       data: users,
     });
+  } catch (error) {
+    return fail(res, 500, error.message || "Server error");
+  }
+};
+
+// Clients a new promise can be recorded against.
+const listClients = async (req, res) => {
+  try {
+    const clients = await ClientProject.find()
+      .select("clientName projectName")
+      .sort({ clientName: 1 })
+      .lean();
+    return res.status(200).json({ success: true, data: clients });
   } catch (error) {
     return fail(res, 500, error.message || "Server error");
   }
@@ -128,7 +145,11 @@ const assignPromise = async (req, res) => {
     const resolved = await resolveAssignee({ assigneeId, actor: req.user });
     if (resolved.error) return fail(res, 400, resolved.error);
 
-    if (req.user.role !== "admin" && promise.assignedTo) {
+    if (
+      req.user.role !== "admin" &&
+      promise.assignedTo &&
+      String(promise.assignedBy) !== String(req.user.userId)
+    ) {
       const current = await User.findById(promise.assignedTo).select("role");
       if (current?.role === "admin") {
         return fail(res, 403, "This promise is assigned to the admin");
@@ -169,7 +190,7 @@ const completePromise = async (req, res) => {
     const found = await findPromise(req, res);
     if (!found) return null;
     const { client, promise } = found;
-    const { date, note, undo } = req.body || {};
+    const { date, note, undo, count } = req.body || {};
 
     const isAssignee =
       promise.assignedTo && String(promise.assignedTo) === String(req.user.userId);
@@ -194,22 +215,52 @@ const completePromise = async (req, res) => {
     }
 
     const wasCompleted = promise.status === "completed";
-    if (undo) done.delete(target);
-    else done.add(target);
-    const completes = !undo && !wasCompleted && dates.every((d) => done.has(d));
     if (req.file && !req.file.mimetype.startsWith("image/")) {
       return fail(res, 400, "The screenshot must be an image");
     }
-    // Finishing a promise needs proof; the admin may close one without it.
-    if (completes && req.user.role !== "admin" && !req.file) {
+    // Any progress needs proof; the admin may close a promise without it.
+    const needsProof = !undo && req.user.role !== "admin";
+    const total = getTarget(promise);
+    // A promise with a quantity is filled up piece by piece on its single due date.
+    const counted = total > 1 && dates.length === 1;
+    let added = 1;
+
+    if (counted && !undo) {
+      const left = total - (promise.doneCount || 0);
+      if (wasCompleted || left <= 0) return fail(res, 400, "This promise is already completed");
+      added = count === undefined ? left : Number(count);
+      if (!Number.isInteger(added) || added < 1 || added > left) {
+        return fail(res, 400, `count must be between 1 and ${left}`);
+      }
+      if (needsProof && !req.file) {
+        return fail(res, 400, "Upload a screenshot to record progress");
+      }
+      promise.doneCount = (promise.doneCount || 0) + added;
+      if (promise.doneCount >= total) done.add(target);
+    } else if (undo) {
+      done.delete(target);
+      if (counted) promise.doneCount = 0;
+    } else {
+      done.add(target);
+    }
+
+    const completes = !undo && !wasCompleted && dates.every((d) => done.has(d));
+    if (completes && needsProof && !req.file) {
       return fail(res, 400, "Upload a screenshot to complete this promise");
     }
     if (undo) {
       promise.proofScreenshot = "";
       promise.proofSubmittedAt = null;
+      promise.proofs = [];
     } else if (req.file) {
       promise.proofScreenshot = await uploadToCloudinary(req.file.buffer, "promise_proofs");
       promise.proofSubmittedAt = new Date();
+      promise.proofs.push({
+        url: promise.proofScreenshot,
+        count: added,
+        by: req.user.userId,
+        at: promise.proofSubmittedAt,
+      });
     }
     promise.completedDates = [...done];
     if (typeof note === "string" && note.trim()) {
@@ -218,8 +269,14 @@ const completePromise = async (req, res) => {
     promise.completedAt = null;
     refreshPromiseStatus(promise);
     await client.save();
-    if (completes) {
-      await notifyPromiseCompleted({ client, promise, senderId: req.user.userId });
+    const progressed = counted && !undo && !completes;
+    if (completes || progressed) {
+      await notifyPromiseCompleted({
+        client,
+        promise,
+        senderId: req.user.userId,
+        progress: progressed ? `${promise.doneCount}/${total}` : "",
+      });
     }
 
     return respondWithPromise(
@@ -227,11 +284,17 @@ const completePromise = async (req, res) => {
       res,
       client,
       promise,
-      promise.status === "completed" ? "Promise completed" : "Day marked as done",
+      promise.status === "completed" ? "Promise completed" : "Progress saved",
     );
   } catch (error) {
     return fail(res, 500, error.message || "Server error");
   }
 };
 
-module.exports = { listPromises, listAssignees, assignPromise, completePromise };
+module.exports = {
+  listPromises,
+  listAssignees,
+  listClients,
+  assignPromise,
+  completePromise,
+};

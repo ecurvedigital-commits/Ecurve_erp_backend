@@ -2,6 +2,7 @@ const express = require("express");
 const {
   listPromises,
   listAssignees,
+  listClients,
   assignPromise,
   completePromise,
 } = require("../controllers/clientPromise.controller");
@@ -9,6 +10,7 @@ const {
   getMyNotifications,
   markNotificationAsRead,
 } = require("../controllers/notification.controller");
+const { createActiveClientPromise } = require("../controllers/activeClient.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 const { upload } = require("../config/cloudinary");
@@ -26,6 +28,8 @@ router.patch(
 );
 router.get("/", authorizeRoles("admin", "trainer", "employee"), listPromises);
 router.get("/assignees", authorizeRoles("admin", "trainer"), listAssignees);
+router.get("/clients", authorizeRoles("admin", "trainer"), listClients);
+router.post("/clients/:id", authorizeRoles("admin", "trainer"), createActiveClientPromise);
 router.patch(
   "/:clientId/:promiseId/assign",
   authorizeRoles("admin", "trainer"),
