@@ -47,7 +47,20 @@ const serializePromise = (client, promise, usersById = new Map()) => {
         ? { _id: id._id, name: id.name, role: id.role }
         : null;
   };
+  const history = promise.assignmentHistory || [];
+  const chainIds = history.length
+    ? [history[0].from, ...history.map((step) => step.to)]
+    : promise.assignedTo
+      ? [promise.assignedBy, promise.assignedTo]
+      : [];
+  const assignmentChain = chainIds
+    .map(pick)
+    .filter(Boolean)
+    .filter((user, i, list) => i === 0 || String(user._id) !== String(list[i - 1]._id));
   return {
+    assignmentChain,
+    proofScreenshot: promise.proofScreenshot || "",
+    proofSubmittedAt: promise.proofSubmittedAt || null,
     _id: promise._id,
     activeClientId: client._id,
     clientName: client.clientName,
@@ -72,6 +85,10 @@ const loadUsersMap = async (clients) => {
     (client.promises || []).forEach((promise) => {
       if (promise.assignedTo) ids.add(String(promise.assignedTo._id || promise.assignedTo));
       if (promise.assignedBy) ids.add(String(promise.assignedBy._id || promise.assignedBy));
+      (promise.assignmentHistory || []).forEach((step) => {
+        if (step.from) ids.add(String(step.from));
+        if (step.to) ids.add(String(step.to));
+      });
     }),
   );
   if (ids.size === 0) return new Map();
@@ -92,6 +109,25 @@ const notifyPromiseAssigned = async ({ client, promise, assigneeId, senderId }) 
     title: "Client promise assigned",
     message: `Client "${client.clientName}" (${client.projectName}): ${promise.promise} - due ${formatDateList(dates)}. Please fulfil this as soon as possible.`,
   });
+};
+
+// Tells the admins, and whoever handed the promise out, that it is done.
+const notifyPromiseCompleted = async ({ client, promise, senderId }) => {
+  const admins = await User.find({ role: "admin", isActive: { $ne: false } }).select("_id");
+  const recipients = new Set(admins.map((admin) => String(admin._id)));
+  if (promise.assignedBy) recipients.add(String(promise.assignedBy));
+  recipients.delete(String(senderId));
+  if (recipients.size === 0) return;
+  await Notification.insertMany(
+    [...recipients].map((recipientId) => ({
+      recipientId,
+      senderId,
+      clientProjectId: client.clientProjectId || null,
+      type: "promise_completed",
+      title: "Client promise completed",
+      message: `Client "${client.clientName}" (${client.projectName}): ${promise.promise} is completed.`,
+    })),
+  );
 };
 
 // Which roles may receive a promise from the given role.
@@ -125,6 +161,7 @@ module.exports = {
   serializePromise,
   loadUsersMap,
   notifyPromiseAssigned,
+  notifyPromiseCompleted,
   resolveAssignee,
   ASSIGNABLE_ROLES,
 };

@@ -35,6 +35,17 @@ const promiseSchema = new mongoose.Schema({
   assignedAt: { type: Date, default: null },
   completedAt: { type: Date, default: null },
   completionNote: { type: String, trim: true, default: "" },
+  // Screenshot uploaded as proof when the promise is completed.
+  proofScreenshot: { type: String, default: "" },
+  proofSubmittedAt: { type: Date, default: null },
+  // Who handed the promise to whom, oldest first.
+  assignmentHistory: [
+    {
+      from: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+      to: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+      at: { type: Date, default: Date.now },
+    },
+  ],
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "User",

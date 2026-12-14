@@ -300,6 +300,7 @@ const createActiveClientPromise = async (req, res) => {
             assignedTo: assignee._id,
             assignedBy: req.user.userId,
             assignedAt: new Date(),
+            assignmentHistory: [{ from: req.user.userId, to: assignee._id }],
           }
         : {}),
     });

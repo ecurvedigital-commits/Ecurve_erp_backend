@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const ActiveClient = require("../models/activeClient.model");
 const User = require("../models/user.model");
+const { uploadToCloudinary } = require("../config/cloudinary");
 const {
   todayInIndia,
   isValidDateOnly,
@@ -9,6 +10,7 @@ const {
   serializePromise,
   loadUsersMap,
   notifyPromiseAssigned,
+  notifyPromiseCompleted,
   resolveAssignee,
   ASSIGNABLE_ROLES,
 } = require("../utils/clientPromise");
@@ -136,6 +138,7 @@ const assignPromise = async (req, res) => {
       return fail(res, 400, "This promise is already completed");
     }
 
+    promise.assignmentHistory.push({ from: req.user.userId, to: resolved.user._id });
     promise.assignedTo = resolved.user._id;
     promise.assignedBy = req.user.userId;
     promise.assignedAt = new Date();
@@ -190,8 +193,24 @@ const completePromise = async (req, res) => {
       return fail(res, 400, "That date is not part of this promise");
     }
 
+    const wasCompleted = promise.status === "completed";
     if (undo) done.delete(target);
     else done.add(target);
+    const completes = !undo && !wasCompleted && dates.every((d) => done.has(d));
+    if (req.file && !req.file.mimetype.startsWith("image/")) {
+      return fail(res, 400, "The screenshot must be an image");
+    }
+    // Finishing a promise needs proof; the admin may close one without it.
+    if (completes && req.user.role !== "admin" && !req.file) {
+      return fail(res, 400, "Upload a screenshot to complete this promise");
+    }
+    if (undo) {
+      promise.proofScreenshot = "";
+      promise.proofSubmittedAt = null;
+    } else if (req.file) {
+      promise.proofScreenshot = await uploadToCloudinary(req.file.buffer, "promise_proofs");
+      promise.proofSubmittedAt = new Date();
+    }
     promise.completedDates = [...done];
     if (typeof note === "string" && note.trim()) {
       promise.completionNote = note.trim();
@@ -199,6 +218,9 @@ const completePromise = async (req, res) => {
     promise.completedAt = null;
     refreshPromiseStatus(promise);
     await client.save();
+    if (completes) {
+      await notifyPromiseCompleted({ client, promise, senderId: req.user.userId });
+    }
 
     return respondWithPromise(
       req,
