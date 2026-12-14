@@ -41,6 +41,7 @@ app.use("/api/leaves", leaveRoutes);
 app.use("/api/announcements", announcementRoutes);
 app.use("/api/active-clients", activeClientRoutes);
 app.use("/api/client-promises", clientPromiseRoutes);
+app.use("/api/client-followups", require("./routes/clientFollowUp.routes"));
 app.use("/api/client-project", clientProjectRoutes);
 app.use("/api/hrms", hrmsRoutes);
 app.use("/api/leads", leadRoutes);

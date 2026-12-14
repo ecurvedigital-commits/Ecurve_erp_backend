@@ -26,7 +26,12 @@ router.patch(
   authorizeRoles("admin", "trainer", "employee"),
   markNotificationAsRead,
 );
-router.get("/", authorizeRoles("admin", "trainer", "employee"), listPromises);
+// The meeting coordinator sees everything but cannot assign or complete.
+router.get(
+  "/",
+  authorizeRoles("admin", "trainer", "employee", "meeting_coordinator"),
+  listPromises,
+);
 router.get("/assignees", authorizeRoles("admin", "trainer"), listAssignees);
 router.get("/clients", authorizeRoles("admin", "trainer"), listClients);
 router.post("/clients/:id", authorizeRoles("admin", "trainer"), createActiveClientPromise);
