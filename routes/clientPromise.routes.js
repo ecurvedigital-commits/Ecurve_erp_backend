@@ -14,30 +14,31 @@ const { createActiveClientPromise } = require("../controllers/activeClient.contr
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 const { upload } = require("../config/cloudinary");
+const requireActiveMeetingCoordinator = require("../middleware/meetingCoordinatorActive.middleware");
 
 const router = express.Router();
 
 router.use(authMiddleware);
+router.use((req, res, next) =>
+  req.user.role === "meeting_coordinator"
+    ? requireActiveMeetingCoordinator(req, res, next)
+    : next(),
+);
 
-// Own notifications, for every role that can hold a promise.
-router.get("/notifications", authorizeRoles("admin", "trainer", "employee"), getMyNotifications);
-router.patch(
-  "/notifications/:notificationId/read",
-  authorizeRoles("admin", "trainer", "employee"),
-  markNotificationAsRead,
-);
-// The meeting coordinator sees everything but cannot assign or complete.
-router.get(
-  "/",
-  authorizeRoles("admin", "trainer", "employee", "meeting_coordinator"),
-  listPromises,
-);
-router.get("/assignees", authorizeRoles("admin", "trainer"), listAssignees);
-router.get("/clients", authorizeRoles("admin", "trainer"), listClients);
-router.post("/clients/:id", authorizeRoles("admin", "trainer"), createActiveClientPromise);
+const holders = authorizeRoles("admin", "trainer", "employee", "meeting_coordinator");
+const assigners = authorizeRoles("admin", "trainer", "meeting_coordinator");
+
+// Own notifications, for every role that can hold or hand out a promise.
+router.get("/notifications", holders, getMyNotifications);
+router.patch("/notifications/:notificationId/read", holders, markNotificationAsRead);
+// The meeting coordinator sees and assigns everything but cannot complete it.
+router.get("/", holders, listPromises);
+router.get("/assignees", assigners, listAssignees);
+router.get("/clients", assigners, listClients);
+router.post("/clients/:id", assigners, createActiveClientPromise);
 router.patch(
   "/:clientId/:promiseId/assign",
-  authorizeRoles("admin", "trainer"),
+  assigners,
   assignPromise,
 );
 router.patch(

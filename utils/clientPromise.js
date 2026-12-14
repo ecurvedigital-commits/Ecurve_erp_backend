@@ -28,10 +28,16 @@ const getPromiseDates = (promise) =>
       ? [promise.lastDate]
       : [];
 
-// "8 Creatives" or "GMB_SEO_8 Post" means a target of 8; anything else is one job.
+// "8 Creatives" means a target of 8, "8 Reels 4 Creatives" means 12; anything else is one job.
+const COUNTED_WORK =
+  /(\d+)\s*(creatives?|reels?|posts?|videos?|banners?|flyers?|posters?|thumbnails?|carousels?|stories|story|designs?|shorts|blogs?)/gi;
+
 const getTarget = (promise) => {
-  const match = /(\d+)\s*(creatives?|reels?|posts?|videos?)/i.exec(promise.promise || "");
-  return match ? Math.max(1, Number(match[1])) : 1;
+  const total = [...String(promise.promise || "").matchAll(COUNTED_WORK)].reduce(
+    (sum, match) => sum + Number(match[1]),
+    0,
+  );
+  return Math.max(1, total);
 };
 
 const refreshPromiseStatus = (promise) => {
@@ -110,23 +116,64 @@ const loadUsersMap = async (clients) => {
 const formatDateList = (dates) => dates.join(", ");
 
 const notifyPromiseAssigned = async ({ client, promise, assigneeId, senderId }) => {
-  if (!assigneeId || String(assigneeId) === String(senderId)) return;
+  if (!assigneeId) return;
   const dates = getPromiseDates(promise);
-  await Notification.create({
-    recipientId: assigneeId,
+  const base = {
     senderId,
     clientProjectId: client.clientProjectId || null,
     type: "promise_assigned",
-    title: "Client promise assigned",
-    message: `Client "${client.clientName}" (${client.projectName}): ${promise.promise} - due ${formatDateList(dates)}. Please fulfil this as soon as possible.`,
-  });
+  };
+  const about = `Client "${client.clientName}" (${client.projectName}): ${promise.promise}`;
+  const sender = await User.findById(senderId).select("name role").lean();
+  const byCoordinator = sender?.role === "meeting_coordinator";
+  const notifications = [];
+
+  if (String(assigneeId) !== String(senderId)) {
+    notifications.push({
+      ...base,
+      recipientId: assigneeId,
+      title: byCoordinator
+        ? "Meeting Coordinator assigned you a promise"
+        : "Client promise assigned",
+      message: `${about} - due ${formatDateList(dates)}. Please fulfil this as soon as possible.`,
+    });
+  }
+
+  // Admins and trainers are told about anything the Meeting Coordinator hands out.
+  if (byCoordinator) {
+    const assignee = await User.findById(assigneeId).select("name").lean();
+    const watchers = await User.find({
+      role: { $in: ["admin", "trainer"] },
+      isActive: { $ne: false },
+    }).select("_id");
+    watchers
+      .filter((user) => String(user._id) !== String(assigneeId))
+      .forEach((user) =>
+        notifications.push({
+          ...base,
+          recipientId: user._id,
+          title: "Assigned by Meeting Coordinator",
+          message: `Meeting Coordinator ${sender.name} assigned this to ${assignee?.name || "a team member"}. ${about}.`,
+        }),
+      );
+  }
+
+  if (notifications.length) await Notification.insertMany(notifications);
 };
 
-// Tells the admins, and whoever handed the promise out, that it is done.
+// Tells the admins, and whoever handed the promise out, about progress on it.
+// Trainers are included when the Meeting Coordinator did the handing out.
 const notifyPromiseCompleted = async ({ client, promise, senderId, progress = "" }) => {
   const admins = await User.find({ role: "admin", isActive: { $ne: false } }).select("_id");
   const recipients = new Set(admins.map((admin) => String(admin._id)));
-  if (promise.assignedBy) recipients.add(String(promise.assignedBy));
+  if (promise.assignedBy) {
+    recipients.add(String(promise.assignedBy));
+    const assigner = await User.findById(promise.assignedBy).select("role").lean();
+    if (assigner?.role === "meeting_coordinator") {
+      const trainers = await User.find({ role: "trainer", isActive: { $ne: false } }).select("_id");
+      trainers.forEach((trainer) => recipients.add(String(trainer._id)));
+    }
+  }
   recipients.delete(String(senderId));
   if (recipients.size === 0) return;
   await Notification.insertMany(
@@ -145,6 +192,7 @@ const notifyPromiseCompleted = async ({ client, promise, senderId, progress = ""
 const ASSIGNABLE_ROLES = {
   admin: ["admin", "trainer", "employee"],
   trainer: ["admin", "trainer", "employee"],
+  meeting_coordinator: ["admin", "trainer", "employee"],
 };
 
 const resolveAssignee = async ({ assigneeId, actor }) => {

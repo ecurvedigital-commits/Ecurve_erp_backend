@@ -27,7 +27,7 @@ const withPermissions = (row, user) => {
     canAssign:
       row.status !== "completed" &&
       (user.role === "admin" ||
-        (user.role === "trainer" &&
+        (["trainer", "meeting_coordinator"].includes(user.role) &&
           (row.assignedTo?.role !== "admin" ||
             String(row.assignedBy?._id) === String(user.userId)))),
   };
@@ -190,7 +190,7 @@ const completePromise = async (req, res) => {
     const found = await findPromise(req, res);
     if (!found) return null;
     const { client, promise } = found;
-    const { date, note, undo, count } = req.body || {};
+    const { date, note, undo } = req.body || {};
 
     const isAssignee =
       promise.assignedTo && String(promise.assignedTo) === String(req.user.userId);
@@ -221,25 +221,26 @@ const completePromise = async (req, res) => {
     // Any progress needs proof; the admin may close a promise without it.
     const needsProof = !undo && req.user.role !== "admin";
     const total = getTarget(promise);
-    // A promise with a quantity is filled up piece by piece on its single due date.
-    const counted = total > 1 && dates.length === 1;
-    let added = 1;
+    // A promise with a quantity is filled up one piece per screenshot.
+    const counted = total > 1;
 
     if (counted && !undo) {
-      const left = total - (promise.doneCount || 0);
-      if (wasCompleted || left <= 0) return fail(res, 400, "This promise is already completed");
-      added = count === undefined ? left : Number(count);
-      if (!Number.isInteger(added) || added < 1 || added > left) {
-        return fail(res, 400, `count must be between 1 and ${left}`);
+      if (wasCompleted || (promise.doneCount || 0) >= total) {
+        return fail(res, 400, "This promise is already completed");
       }
       if (needsProof && !req.file) {
         return fail(res, 400, "Upload a screenshot to record progress");
       }
-      promise.doneCount = (promise.doneCount || 0) + added;
-      if (promise.doneCount >= total) done.add(target);
+      promise.doneCount = (promise.doneCount || 0) + 1;
+      if (promise.doneCount >= total) dates.forEach((d) => done.add(d));
+    } else if (counted) {
+      if (req.user.role !== "admin") {
+        return fail(res, 403, "Only the admin can reset the uploaded work");
+      }
+      done.clear();
+      promise.doneCount = 0;
     } else if (undo) {
       done.delete(target);
-      if (counted) promise.doneCount = 0;
     } else {
       done.add(target);
     }
@@ -257,7 +258,7 @@ const completePromise = async (req, res) => {
       promise.proofSubmittedAt = new Date();
       promise.proofs.push({
         url: promise.proofScreenshot,
-        count: added,
+        count: 1,
         by: req.user.userId,
         at: promise.proofSubmittedAt,
       });
