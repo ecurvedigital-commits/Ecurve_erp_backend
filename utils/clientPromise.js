@@ -32,7 +32,18 @@ const getPromiseDates = (promise) =>
 const COUNTED_WORK =
   /(\d+)\s*(creatives?|reels?|posts?|videos?|banners?|flyers?|posters?|thumbnails?|carousels?|stories|story|designs?|shorts|blogs?)/gi;
 
+const MAX_TARGET = 40;
+
+// Writes a new count into the text ("4 Creatives" -> "8 Creatives") when it holds just one number.
+const withCount = (text, count) => {
+  const matches = [...text.matchAll(COUNTED_WORK)];
+  if (matches.length !== 1) return text;
+  const { index } = matches[0];
+  return text.slice(0, index) + count + text.slice(index + matches[0][1].length);
+};
+
 const getTarget = (promise) => {
+  if (promise.targetCount) return promise.targetCount;
   const total = [...String(promise.promise || "").matchAll(COUNTED_WORK)].reduce(
     (sum, match) => sum + Number(match[1]),
     0,
@@ -74,7 +85,14 @@ const serializePromise = (client, promise, usersById = new Map()) => {
     target,
     doneCount:
       promise.status === "completed" ? target : Math.min(promise.doneCount || 0, target),
-    proofs: (promise.proofs || []).map(({ url, count, at }) => ({ url, count, at })),
+    proofs: (promise.proofs || []).map(({ url, count, at, slot, title, description }, index) => ({
+      url,
+      count,
+      at,
+      slot: slot ?? index,
+      title: title || "",
+      description: description || "",
+    })),
     assignmentChain,
     proofScreenshot: promise.proofScreenshot || "",
     proofSubmittedAt: promise.proofSubmittedAt || null,
@@ -217,6 +235,8 @@ module.exports = {
   normalizeDates,
   getPromiseDates,
   getTarget,
+  withCount,
+  MAX_TARGET,
   refreshPromiseStatus,
   serializePromise,
   loadUsersMap,

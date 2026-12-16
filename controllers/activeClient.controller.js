@@ -452,7 +452,10 @@ const updateActiveClientPromise = async (req, res) => {
       });
     }
 
-    if (promise !== undefined) clientPromise.promise = promise.trim();
+    if (promise !== undefined && promise.trim() !== clientPromise.promise) {
+      clientPromise.promise = promise.trim();
+      clientPromise.targetCount = null; // the new text decides the count again
+    }
     if (normalizedDates) {
       clientPromise.dates = normalizedDates;
       clientPromise.lastDate = normalizedDates[normalizedDates.length - 1];

@@ -37,10 +37,16 @@ const promiseSchema = new mongoose.Schema({
   completionNote: { type: String, trim: true, default: "" },
   // Units finished so far, for promises such as "8 Reels".
   doneCount: { type: Number, default: 0, min: 0 },
+  // Set when the count is changed by hand; otherwise it is read from the promise text.
+  targetCount: { type: Number, default: null, min: 1 },
   proofs: [
     {
       url: { type: String, required: true },
       count: { type: Number, default: 1 },
+      // Which box (0-based) this screenshot fills.
+      slot: { type: Number },
+      title: { type: String, trim: true, default: "" },
+      description: { type: String, trim: true, default: "" },
       by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
       at: { type: Date, default: Date.now },
     },

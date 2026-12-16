@@ -4,6 +4,7 @@ const {
   listAssignees,
   listClients,
   assignPromise,
+  updatePromiseTarget,
   completePromise,
 } = require("../controllers/clientPromise.controller");
 const {
@@ -31,7 +32,6 @@ const assigners = authorizeRoles("admin", "trainer", "meeting_coordinator");
 // Own notifications, for every role that can hold or hand out a promise.
 router.get("/notifications", holders, getMyNotifications);
 router.patch("/notifications/:notificationId/read", holders, markNotificationAsRead);
-// The meeting coordinator sees and assigns everything but cannot complete it.
 router.get("/", holders, listPromises);
 router.get("/assignees", assigners, listAssignees);
 router.get("/clients", assigners, listClients);
@@ -41,9 +41,10 @@ router.patch(
   assigners,
   assignPromise,
 );
+router.patch("/:clientId/:promiseId/target", assigners, updatePromiseTarget);
 router.patch(
   "/:clientId/:promiseId/complete",
-  authorizeRoles("admin", "trainer", "employee"),
+  holders,
   upload.single("screenshot"),
   completePromise,
 );
