@@ -43,6 +43,7 @@ app.use("/api/active-clients", activeClientRoutes);
 app.use("/api/client-promises", clientPromiseRoutes);
 app.use("/api/client-followups", require("./routes/clientFollowUp.routes"));
 app.use("/api/client-project", clientProjectRoutes);
+app.use("/api/project-revenue", require("./routes/projectRevenue.routes"));
 app.use("/api/hrms", hrmsRoutes);
 app.use("/api/leads", leadRoutes);
 app.use("/api/invoices", invoiceRoutes); // Naya Invoice route yahan mount kiya gaya hai
