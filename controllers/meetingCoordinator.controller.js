@@ -27,6 +27,79 @@ const getCurrentIndiaMonth = () => {
   return `${values.year}-${values.month}`;
 };
 
+const getCurrentIndiaDate = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = {};
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      values[part.type] = part.value;
+    }
+  }
+  return `${values.year}-${values.month}-${values.day}`;
+};
+
+const TASK_TYPES = MeetingCoordinatorTask.TASK_TYPES;
+const TASK_TYPE_CONFIG = {
+  email: { label: "Emails", title: "Emails sent", target: 100 },
+  one_to_one: {
+    label: "One-to-one messages",
+    title: "One-to-one messages",
+    target: 50,
+  },
+  meeting_followup: {
+    label: "Meeting follow-ups",
+    title: "Meeting follow-ups",
+    target: null,
+  },
+};
+const MAX_SCREENSHOTS = 30;
+
+// Older records have a single screenshot and no taskType.
+const normalizeTask = (task) => {
+  const screenshotUrls =
+    Array.isArray(task.screenshotUrls) && task.screenshotUrls.length
+      ? task.screenshotUrls
+      : task.screenshotUrl
+        ? [task.screenshotUrl]
+        : [];
+  return {
+    ...task,
+    taskType: task.taskType || "meeting_followup",
+    count: task.count || 0,
+    screenshotUrls,
+  };
+};
+
+// Per task type: how many submissions, how many items were reported done and
+// how many screenshots back them up. Rejected submissions do not count.
+const buildTypeTotals = () =>
+  Object.fromEntries(
+    TASK_TYPES.map((type) => [
+      type,
+      {
+        label: TASK_TYPE_CONFIG[type].label,
+        target: TASK_TYPE_CONFIG[type].target,
+        submissions: 0,
+        count: 0,
+        screenshots: 0,
+      },
+    ]),
+  );
+
+const addToTypeTotals = (totals, task) => {
+  if (task.status === "rejected") return;
+  const bucket = totals[task.taskType];
+  if (!bucket) return;
+  bucket.submissions += 1;
+  bucket.count += Number(task.count) || 0;
+  bucket.screenshots += task.screenshotUrls.length;
+};
+
 const isValidMonth = (month) => {
   if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return false;
@@ -156,7 +229,7 @@ const getMeetingCoordinatorDashboard = async (req, res) => {
             ? 0
             : Math.round((approvedTasks / totalTasks) * 100),
       },
-      recentTasks,
+      recentTasks: recentTasks.map(normalizeTask),
     });
   } catch (error) {
     return res.status(500).json({
@@ -200,7 +273,7 @@ const getMeetingCoordinatorTasks = async (req, res) => {
     return res.status(200).json({
       success: true,
       total: tasks.length,
-      tasks,
+      tasks: tasks.map(normalizeTask),
     });
   } catch (error) {
     return res.status(500).json({
@@ -223,13 +296,15 @@ const getMeetingCoordinatorTaskSummary = async (req, res) => {
       });
     }
 
-    const tasks = await MeetingCoordinatorTask.find({
-      coordinatorId: req.user.userId,
-      taskDate: { $gte: `${month}-01`, $lte: `${month}-31` },
-    })
-      .populate("reviewedBy", "name email role")
-      .sort({ taskDate: -1, createdAt: -1 })
-      .lean();
+    const tasks = (
+      await MeetingCoordinatorTask.find({
+        coordinatorId: req.user.userId,
+        taskDate: { $gte: `${month}-01`, $lte: `${month}-31` },
+      })
+        .populate("reviewedBy", "name email role")
+        .sort({ taskDate: -1, createdAt: -1 })
+        .lean()
+    ).map(normalizeTask);
 
     const summary = {
       totalTasks: tasks.length,
@@ -238,6 +313,7 @@ const getMeetingCoordinatorTaskSummary = async (req, res) => {
       rejectedTasks: 0,
     };
     const tasksByDate = new Map();
+    const monthTypeTotals = buildTypeTotals();
 
     for (const task of tasks) {
       const statusKey = `${task.status}Tasks`;
@@ -249,10 +325,13 @@ const getMeetingCoordinatorTaskSummary = async (req, res) => {
         pendingTasks: 0,
         approvedTasks: 0,
         rejectedTasks: 0,
+        typeTotals: buildTypeTotals(),
         tasks: [],
       };
       dailySummary.totalTasks += 1;
       dailySummary[statusKey] += 1;
+      addToTypeTotals(dailySummary.typeTotals, task);
+      addToTypeTotals(monthTypeTotals, task);
       dailySummary.tasks.push(task);
       tasksByDate.set(task.taskDate, dailySummary);
     }
@@ -260,6 +339,7 @@ const getMeetingCoordinatorTaskSummary = async (req, res) => {
     return res.status(200).json({
       success: true,
       month,
+      typeTotals: monthTypeTotals,
       summary: {
         ...summary,
         successRate:
@@ -650,48 +730,82 @@ const removeApprovedLeadMeetingScreenshot = async (req, res) => {
 
 const uploadMeetingCoordinatorTask = async (req, res) => {
   try {
-    const { taskDate, title, description } = req.body || {};
-    if (!isValidDateOnly(taskDate)) {
+    const { taskType, title, description, count } = req.body || {};
+    const normalizedType =
+      typeof taskType === "string" ? taskType.toLowerCase() : "";
+    if (!TASK_TYPES.includes(normalizedType)) {
       return res.status(400).json({
         success: false,
-        message: "taskDate must be a valid YYYY-MM-DD date",
+        message: "taskType must be email, one_to_one, or meeting_followup",
       });
     }
-    if (typeof title !== "string" || !title.trim()) {
+    if (title !== undefined && typeof title !== "string") {
       return res.status(400).json({
         success: false,
-        message: "A task title is required",
+        message: "title must be a string",
       });
     }
-    if (typeof description !== "string" || !description.trim()) {
+    if (description !== undefined && typeof description !== "string") {
       return res.status(400).json({
         success: false,
-        message: "A task description is required",
+        message: "description must be a string",
       });
     }
-    if (!req.file) {
+    let normalizedCount = 0;
+    if (count !== undefined && count !== "") {
+      normalizedCount = Number(count);
+      if (!Number.isInteger(normalizedCount) || normalizedCount < 0) {
+        return res.status(400).json({
+          success: false,
+          message: "count must be a whole number of 0 or more",
+        });
+      }
+    }
+
+    const files = [
+      ...(Array.isArray(req.files) ? req.files : []),
+      ...(req.file ? [req.file] : []),
+    ];
+    if (!files.length) {
       return res.status(400).json({
         success: false,
-        message: "A screenshot file is required",
+        message: "At least one screenshot is required",
+      });
+    }
+    if (files.some((file) => !String(file.mimetype).startsWith("image/"))) {
+      return res.status(400).json({
+        success: false,
+        message: "Only image screenshots are allowed",
+      });
+    }
+    if (files.length > MAX_SCREENSHOTS) {
+      return res.status(400).json({
+        success: false,
+        message: `You can upload at most ${MAX_SCREENSHOTS} screenshots at a time`,
       });
     }
 
-    const screenshotUrl = await uploadToCloudinary(
-      req.file.buffer,
-      "meeting_coordinator_tasks",
+    const screenshotUrls = await Promise.all(
+      files.map((file) =>
+        uploadToCloudinary(file.buffer, "meeting_coordinator_tasks"),
+      ),
     );
+    // The work date is always today (India time); it cannot be back-dated.
     const task = await MeetingCoordinatorTask.create({
       coordinatorId: req.user.userId,
-      taskDate,
-      title: title.trim(),
-      description: description.trim(),
-      screenshotUrl,
+      taskDate: getCurrentIndiaDate(),
+      taskType: normalizedType,
+      count: normalizedCount,
+      title: (title || "").trim() || TASK_TYPE_CONFIG[normalizedType].title,
+      description: (description || "").trim(),
+      screenshotUrl: screenshotUrls[0],
+      screenshotUrls,
     });
 
     return res.status(201).json({
       success: true,
-      message: "Meeting task submitted for trainer approval",
-      data: task,
+      message: "Task submitted for trainer approval",
+      data: normalizeTask(task.toObject()),
     });
   } catch (error) {
     return res.status(500).json({
@@ -736,6 +850,29 @@ const getTrainerMeetingCoordinatorTasks = async (req, res) => {
       filter.status = status;
     }
 
+    if (req.query.taskType !== undefined && req.query.taskType !== "") {
+      const taskType = String(req.query.taskType).toLowerCase();
+      if (!TASK_TYPES.includes(taskType)) {
+        return res.status(400).json({
+          success: false,
+          message: "taskType must be email, one_to_one, or meeting_followup",
+        });
+      }
+      filter.taskType =
+        taskType === "meeting_followup"
+          ? { $in: ["meeting_followup", null] }
+          : taskType;
+    }
+    if (req.query.date !== undefined && req.query.date !== "") {
+      if (!isValidDateOnly(req.query.date)) {
+        return res.status(400).json({
+          success: false,
+          message: "date must be a valid YYYY-MM-DD date",
+        });
+      }
+      filter.taskDate = req.query.date;
+    }
+
     const tasks = await MeetingCoordinatorTask.find(filter)
       .populate("coordinatorId", "name email department designation profilePhoto")
       .populate("reviewedBy", "name email role")
@@ -744,7 +881,116 @@ const getTrainerMeetingCoordinatorTasks = async (req, res) => {
     return res.status(200).json({
       success: true,
       total: tasks.length,
-      tasks,
+      tasks: tasks.map(normalizeTask),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+// Admin and trainer view: what every coordinator did, day by day and for the
+// whole month. Salary is only included for admins.
+const getMeetingCoordinatorActivityReport = async (req, res) => {
+  try {
+    const month =
+      req.query.month === undefined || req.query.month === ""
+        ? getCurrentIndiaMonth()
+        : req.query.month;
+    if (!isValidMonth(month)) {
+      return res.status(400).json({
+        success: false,
+        message: "month must be in YYYY-MM format",
+      });
+    }
+
+    const userFilter = { role: "meeting_coordinator" };
+    if (req.query.coordinatorId !== undefined && req.query.coordinatorId !== "") {
+      if (!mongoose.isValidObjectId(req.query.coordinatorId)) {
+        return res.status(400).json({
+          success: false,
+          message: "coordinatorId must be a valid ID",
+        });
+      }
+      userFilter._id = req.query.coordinatorId;
+    }
+
+    const coordinators = await User.find(userFilter)
+      .select("name email phone department designation isActive")
+      .sort({ name: 1 })
+      .lean();
+    const coordinatorIds = coordinators.map((coordinator) => coordinator._id);
+
+    const [tasks, salaries] = await Promise.all([
+      MeetingCoordinatorTask.find({
+        coordinatorId: { $in: coordinatorIds },
+        taskDate: { $gte: `${month}-01`, $lte: `${month}-31` },
+      })
+        .populate("reviewedBy", "name email role")
+        .sort({ taskDate: -1, createdAt: -1 })
+        .lean(),
+      req.user.role === "admin"
+        ? Salary.find({ userId: { $in: coordinatorIds } }).lean()
+        : [],
+    ]);
+    const salaryByUser = new Map(
+      salaries.map((salary) => [String(salary.userId), salary]),
+    );
+
+    const report = new Map(
+      coordinators.map((coordinator) => [
+        String(coordinator._id),
+        {
+          coordinator,
+          ...(req.user.role === "admin"
+            ? {
+                salary: getSalarySummary(
+                  salaryByUser.get(String(coordinator._id)),
+                ),
+              }
+            : {}),
+          totalTasks: 0,
+          pendingTasks: 0,
+          approvedTasks: 0,
+          rejectedTasks: 0,
+          typeTotals: buildTypeTotals(),
+          days: new Map(),
+        },
+      ]),
+    );
+
+    for (const rawTask of tasks) {
+      const task = normalizeTask(rawTask);
+      const entry = report.get(String(task.coordinatorId));
+      if (!entry) continue;
+      entry.totalTasks += 1;
+      entry[`${task.status}Tasks`] += 1;
+      addToTypeTotals(entry.typeTotals, task);
+
+      const day = entry.days.get(task.taskDate) || {
+        date: task.taskDate,
+        totalTasks: 0,
+        typeTotals: buildTypeTotals(),
+        tasks: [],
+      };
+      day.totalTasks += 1;
+      addToTypeTotals(day.typeTotals, task);
+      day.tasks.push(task);
+      entry.days.set(task.taskDate, day);
+    }
+
+    return res.status(200).json({
+      success: true,
+      month,
+      targets: Object.fromEntries(
+        TASK_TYPES.map((type) => [type, TASK_TYPE_CONFIG[type].target]),
+      ),
+      coordinators: Array.from(report.values()).map((entry) => ({
+        ...entry,
+        days: Array.from(entry.days.values()),
+      })),
     });
   } catch (error) {
     return res.status(500).json({
@@ -866,6 +1112,7 @@ module.exports = {
   removeApprovedLeadMeetingScreenshot,
   uploadMeetingCoordinatorTask,
   getTrainerMeetingCoordinatorTasks,
+  getMeetingCoordinatorActivityReport,
   reviewMeetingCoordinatorTask,
   deleteMeetingCoordinatorTask,
 };

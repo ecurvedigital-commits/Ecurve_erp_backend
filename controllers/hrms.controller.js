@@ -50,7 +50,9 @@ const canTrainerViewHrmsUser = async (trainerId, userId) => {
   const user = await User.findById(userId).select("_id role").lean();
   return Boolean(
     user &&
-      (["employee", "marketing_employee"].includes(user.role) ||
+      (["employee", "marketing_employee", "meeting_coordinator"].includes(
+        user.role,
+      ) ||
         (user.role === "trainer" &&
           user._id.toString() === trainerId.toString())),
   );
@@ -76,6 +78,7 @@ const getHrmsEmployees = async (req, res) => {
             $or: [
               { role: "employee" },
               { role: "marketing_employee" },
+              { role: "meeting_coordinator" },
               { _id: req.user.userId, role: "trainer" },
             ],
           }

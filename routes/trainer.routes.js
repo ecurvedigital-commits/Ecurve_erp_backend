@@ -50,6 +50,7 @@ const {
 } = require("../controllers/marketing.controller");
 const {
   getTrainerMeetingCoordinatorTasks,
+  getMeetingCoordinatorActivityReport,
   reviewMeetingCoordinatorTask,
   deleteMeetingCoordinatorTask,
 } = require("../controllers/meetingCoordinator.controller");
@@ -253,6 +254,11 @@ router.get(
   "/meeting-coordinator/tasks",
   authorizeRoles("trainer"),
   getTrainerMeetingCoordinatorTasks,
+);
+router.get(
+  "/meeting-coordinator/activity",
+  authorizeRoles("trainer"),
+  getMeetingCoordinatorActivityReport,
 );
 router.patch(
   "/meeting-coordinator/tasks/:taskId/review",

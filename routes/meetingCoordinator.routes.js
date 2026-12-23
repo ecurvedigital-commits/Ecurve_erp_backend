@@ -13,6 +13,11 @@ const {
   removeApprovedLeadMeetingScreenshot,
   uploadMeetingCoordinatorTask,
 } = require("../controllers/meetingCoordinator.controller");
+const {
+  getTodayAttendance,
+  getMyAttendanceRecords,
+} = require("../controllers/attendance.controller");
+const { getMySalary } = require("../controllers/employee.controller");
 const { upload } = require("../config/cloudinary");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
@@ -48,10 +53,13 @@ router.delete(
   "/approved-leads/:leadId/meeting-screenshot",
   removeApprovedLeadMeetingScreenshot,
 );
+router.get("/attendance/today", getTodayAttendance);
+router.get("/attendance", getMyAttendanceRecords);
+router.get("/salary", getMySalary);
 router.get("/tasks", getMeetingCoordinatorTasks);
 router.post(
   "/tasks",
-  upload.single("screenshot"),
+  upload.array("screenshots", 30),
   uploadMeetingCoordinatorTask,
 );
 

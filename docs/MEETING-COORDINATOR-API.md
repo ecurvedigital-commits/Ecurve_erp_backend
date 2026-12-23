@@ -79,41 +79,46 @@ Response (`200`):
 
 An unset salary returns `hasSalary: false` and null salary values.
 
-## Upload a task/meeting report
+## Upload daily work
 
-`POST /api/meeting-coordinator/tasks` (`multipart/form-data`). Required fields:
-`taskDate` (`YYYY-MM-DD`), `title`, `description`, and `screenshot` (image
-file).
+`POST /api/meeting-coordinator/tasks` (`multipart/form-data`).
 
-Example form fields:
+| Field | Required | Notes |
+| --- | --- | --- |
+| `taskType` | yes | `email` (target 100/day), `one_to_one` (target 50/day) or `meeting_followup` |
+| `screenshots` | yes | One or more image files (repeat the field, max 30) |
+| `count` | no | Whole number of emails / messages / follow-ups the screenshots cover |
+| `description` | no | Free-text note for the reviewer |
+| `title` | no | Defaults from `taskType` (for example "Emails sent") |
 
-```text
-taskDate=2026-11-26
-title=Client project kickoff
-description=Held kickoff meeting and confirmed milestones.
-screenshot=<image file>
-```
+The work date is **always today in India time**; any `taskDate` sent is ignored.
+Older records without a `taskType` are returned as `meeting_followup` with a
+`screenshotUrls` array holding their single screenshot.
 
-Success response (`201`):
+Success response (`201`) returns the task with `taskType`, `count`,
+`screenshotUrl` (first image), `screenshotUrls` (all images) and
+`status: "pending"`.
 
-```json
-{
-  "success": true,
-  "message": "Meeting task submitted for trainer approval",
-  "data": {
-    "_id": "<task-id>",
-    "coordinatorId": "<coordinator-id>",
-    "taskDate": "2026-11-26",
-    "title": "Client project kickoff",
-    "description": "Held kickoff meeting and confirmed milestones.",
-    "screenshotUrl": "https://res.cloudinary.com/example/image/upload/meeting.png",
-    "status": "pending",
-    "reviewedBy": null,
-    "reviewedAt": null,
-    "reviewComment": ""
-  }
-}
-```
+## Attendance and salary
+
+- `GET /api/meeting-coordinator/attendance/today` – today's punch record.
+- `GET /api/meeting-coordinator/attendance?view=monthly&month=December&year=2026`
+  – same response as the marketing attendance endpoint.
+- `GET /api/meeting-coordinator/salary` – monthly salary set by the admin.
+- Punch in/out uses the shared `POST /api/attendance/punch-in` and
+  `/punch-out` endpoints (multipart field `image`).
+
+## Activity report (admin and trainer)
+
+`GET /api/admin/meeting-coordinator/activity?month=2026-12` and
+`GET /api/trainer/meeting-coordinator/activity?month=2026-12` (`coordinatorId`
+optional). Returns every coordinator with month totals per task type, status
+counts and a `days` array (one entry per date with its tasks and screenshots).
+The admin response also includes each coordinator's `salary`; the admin sets it
+with `PUT /api/admin/adjust-salary/:userId`.
+
+The trainer task list (`GET /api/trainer/meeting-coordinator/tasks`) also
+accepts `taskType` and `date` (`YYYY-MM-DD`) filters.
 
 ## Task history
 

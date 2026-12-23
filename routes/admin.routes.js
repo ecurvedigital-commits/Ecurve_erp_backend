@@ -45,6 +45,9 @@ const {
   changeEmployeePassword,
 } = require("../controllers/admin.controller");
 const { upload } = require("../config/cloudinary");
+const {
+  getMeetingCoordinatorActivityReport,
+} = require("../controllers/meetingCoordinator.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 const {
@@ -218,6 +221,11 @@ router.post(
   assignProjectToTrainer,
 );
 router.get("/projects", isAdmin, getAllProjects);
+router.get(
+  "/meeting-coordinator/activity",
+  isAdmin,
+  getMeetingCoordinatorActivityReport,
+);
 router.get("/staff-review/:userId", isAdmin, getStaffAttendanceReview);
 router.put("/adjust-salary/:userId", isAdmin, adjustStaffSalary);
 router.delete("/employee/:userId", isAdmin, deleteEmployee);

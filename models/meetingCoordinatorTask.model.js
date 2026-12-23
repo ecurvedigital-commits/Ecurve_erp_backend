@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 
+const TASK_TYPES = ["email", "one_to_one", "meeting_followup"];
+
 const meetingCoordinatorTaskSchema = new mongoose.Schema(
   {
     coordinatorId: {
@@ -13,6 +15,19 @@ const meetingCoordinatorTaskSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    // Older records were free-form meeting logs; they have no taskType.
+    taskType: {
+      type: String,
+      enum: TASK_TYPES,
+      default: "meeting_followup",
+      index: true,
+    },
+    // How many emails / one-to-one messages / follow-ups the evidence covers.
+    count: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     title: {
       type: String,
       required: true,
@@ -20,12 +35,17 @@ const meetingCoordinatorTaskSchema = new mongoose.Schema(
     },
     description: {
       type: String,
-      required: true,
       trim: true,
+      default: "",
     },
+    // First screenshot, kept so older clients keep working.
     screenshotUrl: {
       type: String,
       required: true,
+    },
+    screenshotUrls: {
+      type: [String],
+      default: [],
     },
     status: {
       type: String,
@@ -51,7 +71,11 @@ const meetingCoordinatorTaskSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-module.exports = mongoose.model(
+const MeetingCoordinatorTask = mongoose.model(
   "MeetingCoordinatorTask",
   meetingCoordinatorTaskSchema,
 );
+
+MeetingCoordinatorTask.TASK_TYPES = TASK_TYPES;
+
+module.exports = MeetingCoordinatorTask;
