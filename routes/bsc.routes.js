@@ -1,5 +1,7 @@
 const express = require("express");
+const { upload } = require("../config/cloudinary");
 const {
+  uploadMyProfilePhoto,
   getBscOverview,
   getAdminBscEntries,
   saveBscScore,
@@ -15,6 +17,9 @@ router.use(authMiddleware);
 
 // Every logged-in panel: own scorecard, race and Employee of the Month
 router.get("/overview", getBscOverview);
+
+// Every logged-in user can set their own profile photo; everyone sees it
+router.put("/my-photo", upload.single("photo"), uploadMyProfilePhoto);
 
 // Admin only: enter scores and declare the winner
 router.get("/admin/entries", authorizeRoles("admin"), getAdminBscEntries);

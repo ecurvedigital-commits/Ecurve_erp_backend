@@ -1,4 +1,5 @@
 const User = require("../models/user.model");
+const { uploadToCloudinary } = require("../config/cloudinary");
 const BscScore = require("../models/bscScore.model");
 const BscAward = require("../models/bscAward.model");
 const {
@@ -108,6 +109,11 @@ const getBscOverview = async (req, res) => {
       };
     }
 
+    // Name and photo of whoever is logged in (admin included), for the photo upload box
+    const myProfile = await User.findById(req.user.userId)
+      .select("name profilePhoto designation role")
+      .lean();
+
     // The logged-in user's own scorecard
     let me = null;
     const myIdx = ranked.findIndex(
@@ -152,6 +158,7 @@ const getBscOverview = async (req, res) => {
           employee: userBrief(a.employee),
         })),
       me,
+      myProfile,
     });
   } catch (error) {
     res
@@ -351,7 +358,55 @@ const clearEmployeeOfTheMonth = async (req, res) => {
   }
 };
 
+// ---------- Any logged-in user: upload own profile photo ----------
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+const uploadMyProfilePhoto = async (req, res) => {
+  try {
+    const file = req.file;
+    if (!file) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Please choose a photo" });
+    }
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.mimetype)) {
+      return res.status(400).json({
+        success: false,
+        message: "Only JPG, PNG, WEBP or GIF images are allowed",
+      });
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Photo must be under 5 MB" });
+    }
+
+    const url = await uploadToCloudinary(file.buffer, "user_profiles");
+    const user = await User.findByIdAndUpdate(
+      req.user.userId,
+      { $set: { profilePhoto: url } },
+      { new: true },
+    ).select("name profilePhoto");
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "User not found" });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Profile photo updated",
+      profilePhoto: user.profilePhoto,
+    });
+  } catch (error) {
+    res
+      .status(500)
+      .json({ success: false, message: error.message || "Server error" });
+  }
+};
+
 module.exports = {
+  uploadMyProfilePhoto,
   getBscOverview,
   getAdminBscEntries,
   saveBscScore,
