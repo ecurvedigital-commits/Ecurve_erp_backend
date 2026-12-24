@@ -22,6 +22,7 @@ const meetingCoordinatorRoutes = require("./routes/meetingCoordinator.routes");
 const leadGeneratorRoutes = require("./routes/leadGenerator.routes");
 const chatRoutes = require("./routes/chat.routes");
 const projectReportRoutes = require("./routes/projectReport.routes");
+const bscRoutes = require("./routes/bsc.routes");
 
 const app = express();
 
@@ -52,6 +53,7 @@ app.use("/api/meeting-coordinator", meetingCoordinatorRoutes);
 app.use("/api/lead-generator", leadGeneratorRoutes);
 app.use("/api/chat", chatRoutes);
 app.use("/api/reports", projectReportRoutes);
+app.use("/api/bsc", bscRoutes);
 
 app.get("/", (req, res) => {
   res.json({
