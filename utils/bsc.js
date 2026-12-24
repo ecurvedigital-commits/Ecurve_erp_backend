@@ -5,42 +5,42 @@ const BSC_METRICS = [
   {
     key: "attendance",
     label: "Attendance",
-    tip: "Roz time par punch-in karo aur bina information ke leave/absent mat ho.",
+    tip: "Punch in on time every day and avoid leave or absence without informing.",
   },
   {
     key: "sales",
     label: "Sales",
-    tip: "Daily leads/follow-ups badhao aur target close karne par focus karo.",
+    tip: "Increase daily leads and follow-ups, and focus on closing your target.",
   },
   {
     key: "discipline",
     label: "Discipline",
-    tip: "Office timing, dress code aur team rules follow karo, late aana avoid karo.",
+    tip: "Follow office timing, dress code and team rules, and avoid coming late.",
   },
   {
     key: "ontimeDelivery",
     label: "On-time Delivery",
-    tip: "Tasks/projects deadline se pehle submit karo, daily task update time par daalo.",
+    tip: "Submit tasks and projects before the deadline and post daily task updates on time.",
   },
   {
     key: "customerRelation",
     label: "Customer Relation",
-    tip: "Client calls/messages ka jaldi reply do aur promises time par poore karo.",
+    tip: "Reply to client calls and messages quickly and fulfil promises on time.",
   },
   {
     key: "customerRetainer",
     label: "Customer Retainer",
-    tip: "Existing clients se regular follow-up rakho taaki wo project continue rakhein.",
+    tip: "Follow up regularly with existing clients so they keep continuing their projects.",
   },
   {
     key: "marketing",
     label: "Marketing",
-    tip: "Marketing targets (posts/outreach) daily complete karo aur submission time par do.",
+    tip: "Complete marketing targets (posts/outreach) daily and submit them on time.",
   },
   {
     key: "office5s",
     label: "Office 5S",
-    tip: "Desk saaf rakho, cheezein jagah par rakho aur office ko organised rakho.",
+    tip: "Keep your desk clean, keep things in their place and keep the office organised.",
   },
 ];
 
