@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const MeetingCoordinatorTask = require("../models/meetingCoordinatorTask.model");
+const MeetingCoordinatorSettings = require("../models/meetingCoordinatorSettings.model");
 const LeadGeneratorTask = require("../models/leadGeneratorTask.model");
 const Salary = require("../models/salary");
 const User = require("../models/user.model");
@@ -59,6 +60,23 @@ const TASK_TYPE_CONFIG = {
 };
 const MAX_SCREENSHOTS = 30;
 
+// Daily targets are editable by admins and trainers; the defaults above are
+// used until someone saves a value.
+const getTargets = async () => {
+  const settings = await MeetingCoordinatorSettings.findOne({
+    key: "default",
+  }).lean();
+  return Object.fromEntries(
+    TASK_TYPES.map((type) => {
+      const saved = settings?.targets?.[type];
+      return [
+        type,
+        saved === undefined ? TASK_TYPE_CONFIG[type].target : saved,
+      ];
+    }),
+  );
+};
+
 // Older records have a single screenshot and no taskType.
 const normalizeTask = (task) => {
   const screenshotUrls =
@@ -77,13 +95,13 @@ const normalizeTask = (task) => {
 
 // Per task type: how many submissions, how many items were reported done and
 // how many screenshots back them up. Rejected submissions do not count.
-const buildTypeTotals = () =>
+const buildTypeTotals = (targets) =>
   Object.fromEntries(
     TASK_TYPES.map((type) => [
       type,
       {
         label: TASK_TYPE_CONFIG[type].label,
-        target: TASK_TYPE_CONFIG[type].target,
+        target: targets[type],
         submissions: 0,
         count: 0,
         screenshots: 0,
@@ -296,6 +314,7 @@ const getMeetingCoordinatorTaskSummary = async (req, res) => {
       });
     }
 
+    const targets = await getTargets();
     const tasks = (
       await MeetingCoordinatorTask.find({
         coordinatorId: req.user.userId,
@@ -313,7 +332,7 @@ const getMeetingCoordinatorTaskSummary = async (req, res) => {
       rejectedTasks: 0,
     };
     const tasksByDate = new Map();
-    const monthTypeTotals = buildTypeTotals();
+    const monthTypeTotals = buildTypeTotals(targets);
 
     for (const task of tasks) {
       const statusKey = `${task.status}Tasks`;
@@ -325,7 +344,7 @@ const getMeetingCoordinatorTaskSummary = async (req, res) => {
         pendingTasks: 0,
         approvedTasks: 0,
         rejectedTasks: 0,
-        typeTotals: buildTypeTotals(),
+        typeTotals: buildTypeTotals(targets),
         tasks: [],
       };
       dailySummary.totalTasks += 1;
@@ -339,6 +358,7 @@ const getMeetingCoordinatorTaskSummary = async (req, res) => {
     return res.status(200).json({
       success: true,
       month,
+      targets,
       typeTotals: monthTypeTotals,
       summary: {
         ...summary,
@@ -923,6 +943,7 @@ const getMeetingCoordinatorActivityReport = async (req, res) => {
       .lean();
     const coordinatorIds = coordinators.map((coordinator) => coordinator._id);
 
+    const targets = await getTargets();
     const [tasks, salaries] = await Promise.all([
       MeetingCoordinatorTask.find({
         coordinatorId: { $in: coordinatorIds },
@@ -955,7 +976,7 @@ const getMeetingCoordinatorActivityReport = async (req, res) => {
           pendingTasks: 0,
           approvedTasks: 0,
           rejectedTasks: 0,
-          typeTotals: buildTypeTotals(),
+          typeTotals: buildTypeTotals(targets),
           days: new Map(),
         },
       ]),
@@ -972,7 +993,7 @@ const getMeetingCoordinatorActivityReport = async (req, res) => {
       const day = entry.days.get(task.taskDate) || {
         date: task.taskDate,
         totalTasks: 0,
-        typeTotals: buildTypeTotals(),
+        typeTotals: buildTypeTotals(targets),
         tasks: [],
       };
       day.totalTasks += 1;
@@ -984,9 +1005,7 @@ const getMeetingCoordinatorActivityReport = async (req, res) => {
     return res.status(200).json({
       success: true,
       month,
-      targets: Object.fromEntries(
-        TASK_TYPES.map((type) => [type, TASK_TYPE_CONFIG[type].target]),
-      ),
+      targets,
       coordinators: Array.from(report.values()).map((entry) => ({
         ...entry,
         days: Array.from(entry.days.values()),
@@ -1101,6 +1120,75 @@ const deleteMeetingCoordinatorTask = async (req, res) => {
   }
 };
 
+const getMeetingCoordinatorTargets = async (req, res) => {
+  try {
+    return res.status(200).json({ success: true, targets: await getTargets() });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
+// Body: { targets: { email: 100, one_to_one: 50, meeting_followup: null } }.
+// Send only the types you want to change; null or "" clears a target.
+const updateMeetingCoordinatorTargets = async (req, res) => {
+  try {
+    const input = req.body?.targets;
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      return res.status(400).json({
+        success: false,
+        message: "targets must be an object",
+      });
+    }
+
+    const update = {};
+    for (const [type, raw] of Object.entries(input)) {
+      if (!TASK_TYPES.includes(type)) {
+        return res.status(400).json({
+          success: false,
+          message: `Unknown task type: ${type}`,
+        });
+      }
+      if (raw === null || raw === "") {
+        update[`targets.${type}`] = null;
+        continue;
+      }
+      const value = Number(raw);
+      if (!Number.isInteger(value) || value < 1 || value > 100000) {
+        return res.status(400).json({
+          success: false,
+          message: `${TASK_TYPE_CONFIG[type].label} target must be a whole number of 1 or more, or empty for no target`,
+        });
+      }
+      update[`targets.${type}`] = value;
+    }
+    if (!Object.keys(update).length) {
+      return res.status(400).json({
+        success: false,
+        message: "Provide at least one target to update",
+      });
+    }
+
+    await MeetingCoordinatorSettings.findOneAndUpdate(
+      { key: "default" },
+      { $set: { ...update, updatedBy: req.user.userId } },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+    return res.status(200).json({
+      success: true,
+      message: "Targets updated successfully",
+      targets: await getTargets(),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Server error",
+    });
+  }
+};
+
 module.exports = {
   getMeetingCoordinatorDashboard,
   getMeetingCoordinatorTasks,
@@ -1115,4 +1203,6 @@ module.exports = {
   getMeetingCoordinatorActivityReport,
   reviewMeetingCoordinatorTask,
   deleteMeetingCoordinatorTask,
+  getMeetingCoordinatorTargets,
+  updateMeetingCoordinatorTargets,
 };

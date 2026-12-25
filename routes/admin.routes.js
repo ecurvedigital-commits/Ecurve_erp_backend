@@ -47,6 +47,8 @@ const {
 const { upload } = require("../config/cloudinary");
 const {
   getMeetingCoordinatorActivityReport,
+  getMeetingCoordinatorTargets,
+  updateMeetingCoordinatorTargets,
 } = require("../controllers/meetingCoordinator.controller");
 const authMiddleware = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
@@ -225,6 +227,16 @@ router.get(
   "/meeting-coordinator/activity",
   isAdmin,
   getMeetingCoordinatorActivityReport,
+);
+router.get(
+  "/meeting-coordinator/targets",
+  isAdmin,
+  getMeetingCoordinatorTargets,
+);
+router.put(
+  "/meeting-coordinator/targets",
+  isAdmin,
+  updateMeetingCoordinatorTargets,
 );
 router.get("/staff-review/:userId", isAdmin, getStaffAttendanceReview);
 router.put("/adjust-salary/:userId", isAdmin, adjustStaffSalary);

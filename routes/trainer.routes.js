@@ -53,6 +53,8 @@ const {
   getMeetingCoordinatorActivityReport,
   reviewMeetingCoordinatorTask,
   deleteMeetingCoordinatorTask,
+  getMeetingCoordinatorTargets,
+  updateMeetingCoordinatorTargets,
 } = require("../controllers/meetingCoordinator.controller");
 const {
   getTrainerLeadGeneratorTasks,
@@ -259,6 +261,16 @@ router.get(
   "/meeting-coordinator/activity",
   authorizeRoles("trainer"),
   getMeetingCoordinatorActivityReport,
+);
+router.get(
+  "/meeting-coordinator/targets",
+  authorizeRoles("trainer"),
+  getMeetingCoordinatorTargets,
+);
+router.put(
+  "/meeting-coordinator/targets",
+  authorizeRoles("trainer"),
+  updateMeetingCoordinatorTargets,
 );
 router.patch(
   "/meeting-coordinator/tasks/:taskId/review",
