@@ -4,6 +4,7 @@ const User = require("../models/user.model");
 const DailyWorkReport = require("../models/dailyWorkReport.model");
 const EmployeeProjectTask = require("../models/employeeProjectTask.model");
 const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
+const Subtask = require("../models/subtask.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const { syncProjectProgress } = require("../utils/projectProgress");
 const {
@@ -153,8 +154,17 @@ const getReportEmployees = async (date, employeeId) => {
     { month: "long", timeZone: "UTC" },
   );
 
-  const [entries, attendance] = await Promise.all([
+  const [entries, subtasks, attendance] = await Promise.all([
     collectDailyWork({ start, end, userId: employeeId }),
+    // Assigned on this date, or finished on it.
+    Subtask.find({
+      $or: [{ assignedDate: date }, { completedAt: { $gte: start, $lt: end } }],
+      ...(employeeId ? { employeeId } : {}),
+    })
+      .populate("clientProjectId", "clientName projectName")
+      .populate("trainerId", "name")
+      .sort({ createdAt: 1 })
+      .lean(),
     Attendance.find({
       year,
       month: monthName,
@@ -167,6 +177,7 @@ const getReportEmployees = async (date, employeeId) => {
     ...new Set([
       ...entries.map((entry) => entry.userId),
       ...attendance.map((record) => String(record.userId)),
+      ...subtasks.map((item) => String(item.employeeId)),
     ]),
   ];
   const users = await User.find({ _id: { $in: ids }, role: { $ne: "admin" } })
@@ -183,6 +194,26 @@ const getReportEmployees = async (date, employeeId) => {
       designation: user.designation || user.role.replace(/_/g, " "),
       punchIn: formatTime(record?.punchInTime),
       punchOut: formatTime(record?.punchOutTime),
+      subtasks: subtasks
+        .filter((item) => String(item.employeeId) === id)
+        .map((item) => ({
+          title: item.title,
+          details: item.details,
+          project: item.clientProjectId
+            ? `${item.clientProjectId.projectName} (${item.clientProjectId.clientName})`
+            : "Deleted project",
+          trainerName: item.trainerId?.name || "",
+          assignedDate: item.assignedDate,
+          dueDate: item.dueDate,
+          status:
+            item.status === "completed"
+              ? `Completed on ${getIndiaDateOf(item.completedAt)}`
+              : item.dueDate < getIndiaDateOf(new Date())
+                ? "Overdue"
+                : item.carriedForward
+                  ? "Ongoing"
+                  : "Pending",
+        })),
       entries: entries
         .filter((entry) => entry.userId === id)
         .map((entry) => ({ ...entry, time: formatTime(entry.at) })),

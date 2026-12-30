@@ -5,11 +5,15 @@ const MeetingCoordinatorTask = require("../models/meetingCoordinatorTask.model")
 const LeadGeneratorTask = require("../models/leadGeneratorTask.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
 const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
+const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
+const Subtask = require("../models/subtask.model");
 require("../models/clientProject.model");
 require("../models/contentCreatorTask.model");
 
 // Roles that may punch out without reporting any work.
 const TASK_EXEMPT_ROLES = ["trainer", "admin"];
+// An employee needs work on this many projects (fewer if assigned fewer).
+const MIN_PROJECTS = 2;
 
 const getIndiaDateOf = (value) =>
   new Date(value).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -28,8 +32,19 @@ const collectDailyWork = async ({ start, end, userId }) => {
   const range = { $gte: start, $lt: end };
   const own = (field) => (userId ? { [field]: userId } : {});
 
-  const [projectTasks, reports, tasks, meetings, leads, marketing, videos] =
-    await Promise.all([
+  const [
+    subtasks,
+    projectTasks,
+    reports,
+    tasks,
+    meetings,
+    leads,
+    marketing,
+    videos,
+  ] = await Promise.all([
+      Subtask.find({ completedAt: range, ...own("employeeId") })
+        .populate("clientProjectId", "clientName projectName")
+        .lean(),
       EmployeeProjectTask.find({ createdAt: range, ...own("employeeId") })
         .populate("clientProjectId", "clientName projectName")
         .lean(),
@@ -60,13 +75,28 @@ const collectDailyWork = async ({ start, end, userId }) => {
   const add = (entry) =>
     entries.push({ description: "", images: [], link: "", ...entry });
 
-  for (const item of projectTasks) {
-    const project = item.clientProjectId;
+  const projectLabel = (project) =>
+    project
+      ? `${project.projectName} (${project.clientName})`
+      : "Client project";
+  const projectKey = (project) => project && String(project._id);
+
+  for (const item of subtasks) {
     add({
       userId: String(item.employeeId),
-      project: project
-        ? `${project.projectName} (${project.clientName})`
-        : "Client project",
+      projectId: projectKey(item.clientProjectId),
+      project: projectLabel(item.clientProjectId),
+      title: `Subtask: ${item.title}`,
+      description: item.note || item.details,
+      images: images(item.screenshotUrls),
+      at: item.completedAt,
+    });
+  }
+  for (const item of projectTasks) {
+    add({
+      userId: String(item.employeeId),
+      projectId: projectKey(item.clientProjectId),
+      project: projectLabel(item.clientProjectId),
       title: item.title,
       description: item.description,
       images: images(item.screenshotUrls, item.screenshotUrl),
@@ -141,30 +171,68 @@ const collectDailyWork = async ({ start, end, userId }) => {
   return entries.sort((first, second) => first.at - second.at);
 };
 
-// Work counts from the start of the punch-in day, so a shift that crosses
-// midnight can still be closed.
-const hasWorkSince = async (userId, punchInTime) => {
-  const { start } = getIndiaDayRange(getIndiaDateOf(punchInTime));
-  const entries = await collectDailyWork({
-    start,
-    end: new Date(Date.now() + 1000),
-    userId,
-  });
-  return entries.length > 0;
-};
-
 // Sends the 409 itself and returns true when punch-out must be refused.
 const blockPunchOutWithoutWork = async (req, res, attendance) => {
   if (TASK_EXEMPT_ROLES.includes(req.user.role)) return false;
-  if (await hasWorkSince(attendance.userId, attendance.punchInTime))
-    return false;
 
-  res.status(409).json({
-    success: false,
-    code: "TASK_REQUIRED",
-    message: "Add today's task before you punch out.",
+  // Work counts from the start of the punch-in day, so a shift that crosses
+  // midnight can still be closed.
+  const day = getIndiaDateOf(attendance.punchInTime);
+  const userId = attendance.userId;
+  const refuse = (code, message, extra) => {
+    res.status(409).json({ success: false, code, message, ...extra });
+    return true;
+  };
+
+  const openSubtasks = await Subtask.countDocuments({
+    employeeId: userId,
+    status: "open",
+    dueDate: { $lte: day },
   });
-  return true;
+  if (openSubtasks) {
+    return refuse(
+      "SUBTASKS_OPEN",
+      `You cannot punch out: ${openSubtasks} subtask(s) still open. Complete them with a screenshot, or mark them ongoing if you have not used the carry forward.`,
+    );
+  }
+
+  const [entries, assignments] = await Promise.all([
+    collectDailyWork({
+      start: getIndiaDayRange(day).start,
+      end: new Date(Date.now() + 1000),
+      userId,
+    }),
+    req.user.role === "employee"
+      ? ClientProjectAssignment.find({ employeeId: userId })
+          .populate("clientProjectId", "completionPercentage")
+          .lean()
+      : [],
+  ]);
+
+  const worked = new Set(entries.map((entry) => entry.projectId).filter(Boolean));
+  const active = assignments.filter(
+    (item) =>
+      item.clientProjectId &&
+      !(item.clientProjectId.completionPercentage >= 100),
+  );
+  const required = Math.min(MIN_PROJECTS, active.length);
+
+  if (required && worked.size < required) {
+    return refuse(
+      "TASK_REQUIRED",
+      `Add tasks on at least ${required} project(s) before you punch out (${worked.size} of ${required} done).`,
+      {
+        needsProject: true,
+        pendingAssignmentIds: active
+          .filter((item) => !worked.has(String(item.clientProjectId._id)))
+          .map((item) => String(item._id)),
+      },
+    );
+  }
+  if (!entries.length) {
+    return refuse("TASK_REQUIRED", "Add today's task before you punch out.");
+  }
+  return false;
 };
 
 module.exports = {

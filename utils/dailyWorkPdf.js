@@ -65,7 +65,37 @@ const drawImage = async (doc, url, loadImage, caption) => {
   doc.y = top + height + 10;
 };
 
-// employees: [{ name, designation, punchIn, punchOut, entries: [...] }]
+const statusColor = (status) =>
+  status.startsWith("Completed")
+    ? "#047857"
+    : status === "Overdue"
+      ? "#be123c"
+      : "#b45309";
+
+const writeSubtasks = (doc, subtasks) => {
+  if (!subtasks.length) return;
+  ensureSpace(doc, 90);
+  write(doc, "Subtasks", { bold: true, size: 13 });
+  for (const [index, item] of subtasks.entries()) {
+    ensureSpace(doc, 70);
+    write(doc, `${index + 1}. ${item.title}`, { bold: true });
+    write(doc, `Project: ${item.project}`);
+    if (item.details) write(doc, item.details);
+    write(
+      doc,
+      `Assigned by ${item.trainerName} on ${item.assignedDate}, due ${item.dueDate}`,
+      { size: 9, color: "#4b5563" },
+    );
+    write(doc, `Status: ${item.status}`, {
+      bold: true,
+      color: statusColor(item.status),
+    });
+    doc.moveDown(0.4);
+  }
+  rule(doc, "#d1d5db");
+};
+
+// employees: [{ name, designation, punchIn, punchOut, subtasks, entries }]
 const writeDailyWorkPdf = async (stream, { date, employees, loadImage }) => {
   const doc = new PDFDocument({ size: "A4", margin: MARGIN });
   const done = new Promise((resolve, reject) => {
@@ -89,11 +119,13 @@ const writeDailyWorkPdf = async (stream, { date, employees, loadImage }) => {
   for (const employee of employees) {
     write(
       doc,
-      `${employee.name}: ${employee.entries.length || "no"} task(s), punch in ${employee.punchIn}, punch out ${employee.punchOut}`,
+      `${employee.name}: ${employee.entries.length || "no"} task(s), ${employee.subtasks.length} subtask(s) (${employee.subtasks.filter((item) => item.status.startsWith("Completed")).length} completed), punch in ${employee.punchIn}, punch out ${employee.punchOut}`,
     );
   }
 
-  for (const employee of employees.filter((item) => item.entries.length)) {
+  for (const employee of employees.filter(
+    (item) => item.entries.length || item.subtasks.length,
+  )) {
     doc.addPage();
     write(doc, employee.name, { bold: true, size: 15 });
     write(
@@ -109,6 +141,7 @@ const writeDailyWorkPdf = async (stream, { date, employees, loadImage }) => {
     );
     doc.moveDown(0.5);
     rule(doc, "#111827");
+    writeSubtasks(doc, employee.subtasks);
 
     for (const entry of employee.entries) {
       ensureSpace(doc, 90);
