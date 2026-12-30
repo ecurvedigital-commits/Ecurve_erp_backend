@@ -54,6 +54,7 @@ app.use("/api/lead-generator", leadGeneratorRoutes);
 app.use("/api/chat", chatRoutes);
 app.use("/api/reports", projectReportRoutes);
 app.use("/api/bsc", bscRoutes);
+app.use("/api/daily-work", require("./routes/dailyWork.routes"));
 
 app.get("/", (req, res) => {
   res.json({

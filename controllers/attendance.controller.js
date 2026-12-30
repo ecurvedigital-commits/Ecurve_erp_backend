@@ -4,6 +4,7 @@ const Leave = require("../models/leave.model");
 const User = require("../models/user.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const { getTodayEmployeeAbsences } = require("../utils/todayEmployeeAbsences");
+const { blockPunchOutWithoutWork } = require("../utils/dailyWork");
 
 const MONTH_NAMES = [
   "January",
@@ -132,6 +133,8 @@ const punchOut = async (req, res) => {
       return res
         .status(400)
         .json({ success: false, message: "No active punch-in found" });
+
+    if (await blockPunchOutWithoutWork(req, res, attendance)) return;
 
     const imageUrl = await uploadToCloudinary(selfie.buffer);
     const now = new Date();

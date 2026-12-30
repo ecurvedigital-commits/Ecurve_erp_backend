@@ -3,6 +3,7 @@ const Leave = require("../models/leave.model");
 const Attendance = require("../models/attendance.model");
 const ActiveClient = require("../models/activeClient.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
+const { blockPunchOutWithoutWork } = require("../utils/dailyWork");
 
 const getISTDetails = (date = new Date()) => {
   const timeZone = "Asia/Kolkata";
@@ -107,6 +108,8 @@ const hrPunchOut = async (req, res) => {
         message: "No active punch-in record found to punch out",
       });
     }
+
+    if (await blockPunchOutWithoutWork(req, res, attendance)) return;
 
     const imageUrl = await uploadToCloudinary(req.file.buffer);
     const now = new Date();

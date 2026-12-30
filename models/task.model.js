@@ -15,6 +15,10 @@ const workSubmissionSchema = new mongoose.Schema({
     type: String,
     default: "",
   },
+  imageUrls: {
+    type: [String],
+    default: [],
+  },
   submittedAt: {
     type: Date,
     default: Date.now,

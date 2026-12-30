@@ -1169,6 +1169,7 @@ const getTrainerTaskSubmissions = async (req, res) => {
           employee: submission.employeeId,
           description: submission.description,
           imageUrl: submission.imageUrl,
+          imageUrls: submission.imageUrls,
           submittedAt: submission.submittedAt,
           reviewStatus: submission.reviewStatus,
           reviewedAt: submission.reviewedAt,

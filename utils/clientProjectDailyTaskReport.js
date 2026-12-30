@@ -79,7 +79,7 @@ const getClientProjectDailyTaskReport = async ({
           ...(trainerId ? { trainerId } : {}),
         })
           .select(
-            "assignmentId employeeId title description screenshotUrl createdAt",
+            "assignmentId employeeId title description screenshotUrl screenshotUrls createdAt",
           )
           .populate(
             "employeeId",

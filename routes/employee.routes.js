@@ -68,7 +68,7 @@ router.get(
 router.post(
   "/client-project-assignments/:assignmentId/tasks",
   authorizeRoles("employee"),
-  upload.single("screenshot"),
+  upload.fields([{ name: "screenshot", maxCount: 10 }]),
   uploadClientProjectTask,
 );
 router.get(
@@ -88,8 +88,8 @@ router.get("/leaves", getMyLeaves);
 router.post(
   "/tasks/upload",
   upload.fields([
-    { name: "image", maxCount: 1 },
-    { name: "screenshot", maxCount: 1 },
+    { name: "image", maxCount: 10 },
+    { name: "screenshot", maxCount: 10 },
   ]),
   uploadTask,
 );

@@ -102,6 +102,7 @@ const getEmployeeTaskSubmissions = async (req, res) => {
           trainer: task.trainerId,
           description: submission.description,
           imageUrl: submission.imageUrl,
+          imageUrls: submission.imageUrls,
           submittedAt: submission.submittedAt,
           reviewStatus: submission.reviewStatus,
           reviewedAt: submission.reviewedAt,
@@ -577,18 +578,15 @@ const uploadTask = async (req, res) => {
       });
     }
 
-    let imageUrl = "";
-    const uploadedFile =
-      req.file ||
-      (req.files &&
-        ((req.files.screenshot && req.files.screenshot[0]) ||
-          (req.files.image && req.files.image[0])));
-    if (uploadedFile) {
-      imageUrl = await uploadToCloudinary(
-        uploadedFile.buffer,
-        "employee_task_submissions",
-      );
-    }
+    const uploadedFiles = [
+      ...(req.files?.screenshot || []),
+      ...(req.files?.image || []),
+    ];
+    const imageUrls = await Promise.all(
+      uploadedFiles.map((file) =>
+        uploadToCloudinary(file.buffer, "employee_task_submissions"),
+      ),
+    );
 
     task.submissions.push({
       employeeId: req.user.userId,
@@ -597,7 +595,8 @@ const uploadTask = async (req, res) => {
           ? title.trim()
           : task.title,
       description: description.trim(),
-      imageUrl,
+      imageUrl: imageUrls[0] || "",
+      imageUrls,
     });
     task.status = "Under Review";
     await task.save();
@@ -652,13 +651,11 @@ const uploadClientProjectTask = async (req, res) => {
       });
     }
 
-    let screenshotUrl = "";
-    if (req.file) {
-      screenshotUrl = await uploadToCloudinary(
-        req.file.buffer,
-        "employee_client_project_tasks",
-      );
-    }
+    const screenshotUrls = await Promise.all(
+      (req.files?.screenshot || []).map((file) =>
+        uploadToCloudinary(file.buffer, "employee_client_project_tasks"),
+      ),
+    );
 
     const task = await EmployeeProjectTask.create({
       assignmentId: assignment._id,
@@ -667,7 +664,8 @@ const uploadClientProjectTask = async (req, res) => {
       trainerId: assignment.trainerId,
       title: title.trim(),
       description: description.trim(),
-      screenshotUrl,
+      screenshotUrl: screenshotUrls[0] || "",
+      screenshotUrls,
     });
 
     // The task is saved; a progress failure must not make the upload fail.

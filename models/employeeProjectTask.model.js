@@ -24,7 +24,9 @@ const employeeProjectTaskSchema = new mongoose.Schema(
     },
     title: { type: String, required: true, trim: true },
     description: { type: String, required: true, trim: true },
+    // First screenshot, kept so older clients keep working.
     screenshotUrl: { type: String, default: "" },
+    screenshotUrls: { type: [String], default: [] },
   },
   { timestamps: true },
 );
