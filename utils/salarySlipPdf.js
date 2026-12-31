@@ -6,7 +6,6 @@ const {
   renderPdf,
   text,
   letterhead,
-  signatures,
 } = require("./pdfKit");
 const amountInWords = require("./amountInWords");
 
@@ -111,8 +110,7 @@ const salarySlipPdf = (data) =>
     });
     text(doc, amountInWords(data.netPay), MARGIN + 12, y + 31, { size: 9, width: full - 24 });
 
-    signatures(doc, y + 90);
-    text(doc, "This is a computer generated salary slip.", MARGIN, doc.page.height - 80, {
+    text(doc, "This is a computer generated salary slip and does not require a signature.", MARGIN, doc.page.height - 80, {
       size: 8,
       color: COLORS.muted,
       width: full,
