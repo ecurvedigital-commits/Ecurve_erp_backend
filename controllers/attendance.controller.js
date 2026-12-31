@@ -7,6 +7,7 @@ const { getTodayEmployeeAbsences } = require("../utils/todayEmployeeAbsences");
 const { blockPunchOutWithoutWork } = require("../utils/dailyWork");
 
 const { getDayStatus } = require("../utils/dayStatus");
+const { REMOVED_ROLES } = require("../utils/roles");
 
 const MONTH_NAMES = [
   "January",
@@ -908,6 +909,9 @@ const getAttendanceRecords = async (req, res) => {
       }
     }
 
+    records = records.filter(
+      (item) => !REMOVED_ROLES.includes(item.userId?.role),
+    );
     if (role) records = records.filter((item) => item.userId?.role === role);
     if (department)
       records = records.filter(

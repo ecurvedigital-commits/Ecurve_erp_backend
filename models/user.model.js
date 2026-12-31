@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { REMOVED_ROLES } = require("../utils/roles");
 
 const userSchema = new mongoose.Schema(
   {
@@ -25,10 +26,8 @@ const userSchema = new mongoose.Schema(
         "hr",
         "trainer",
         "employee",
-        "content_creator",
         "marketing_employee",
         "meeting_coordinator",
-        "lead_generator",
       ],
       required: true,
     },
@@ -57,5 +56,14 @@ const userSchema = new mongoose.Schema(
     timestamps: true,
   },
 );
+
+// Old accounts of removed roles stay stored but drop out of every list and
+// login. Lookups by id still resolve, so names on old records keep working.
+userSchema.pre(/^(find|count)/, function () {
+  if (this.getOptions().includeRemoved) return;
+  const id = this.getFilter()._id;
+  if (id && !id.$ne && !id.$nin) return;
+  this.and([{ role: { $nin: REMOVED_ROLES } }]);
+});
 
 module.exports = mongoose.model("User", userSchema);

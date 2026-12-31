@@ -8,6 +8,7 @@ const { getIndiaDateOf, getIndiaDayRange } = require("../utils/dailyWork");
 const { isValidDateOnly } = require("../utils/clientProjectDailyTaskReport");
 const Notification = require("../models/notification.model");
 const { ASSIGNEE_ROLES, roleLabel } = require("../utils/roles");
+const { REMOVED_ROLES } = require("../utils/roles");
 
 const fail = (res, status, message) =>
   res.status(status).json({ success: false, message });
@@ -151,7 +152,10 @@ const listSubtasks = async (req, res) => {
     const items = await populate(
       Subtask.find({ assignedDate: date }).sort({ createdAt: -1 }),
     ).lean();
-    return res.json({ success: true, date, subtasks: items.map(toView) });
+    const current = items.filter(
+      (item) => !REMOVED_ROLES.includes(item.employeeId?.role),
+    );
+    return res.json({ success: true, date, subtasks: current.map(toView) });
   } catch (error) {
     return serverError(res, error);
   }

@@ -2,91 +2,46 @@ const mongoose = require("mongoose");
 const SalarySlip = require("../models/salarySlip.model");
 const User = require("../models/user.model");
 const Salary = require("../models/salary");
-const ContentCreatorContract = require("../models/contentCreatorContract.model");
-const LeadGeneratorTask = require("../models/leadGeneratorTask.model");
 const Notification = require("../models/notification.model");
 const salarySlipPdf = require("../utils/salarySlipPdf");
-const { roleLabel } = require("../utils/roles");
+const { REMOVED_ROLES, roleLabel } = require("../utils/roles");
 const {
   buildMonthlyReport,
   canTrainerViewHrmsUser,
   MONTH_NAMES,
 } = require("./hrms.controller");
 
-// These roles never punch in, so their pay does not depend on attendance.
-const NO_ATTENDANCE_ROLES = ["content_creator", "lead_generator"];
-
 const fail = (res, status, message) =>
   res.status(status).json({ success: false, message });
 const serverError = (res, error) =>
   fail(res, 500, error.message || "Server error");
 
-// Creators are paid from their contract unless a salary was set for them.
-const monthlySalaryOf = async (user) => {
-  const salary = await Salary.findOne({ userId: user._id }).lean();
-  if (salary?.amount) return salary.amount;
-  if (user.role !== "content_creator") return 0;
-  const contract = await ContentCreatorContract.findOne({ creatorId: user._id })
-    .sort({ updatedAt: -1 })
-    .lean();
-  return contract?.monthlySalary || 0;
-};
-
-// One day rate for each day with an approved lead, as on the lead panel.
-const leadIncentive = async (userId, year, monthIndex) => {
-  const month = `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
-  const tasks = await LeadGeneratorTask.find({
-    leadGeneratorId: userId,
-    taskDate: { $gte: `${month}-01`, $lte: `${month}-31` },
-  })
-    .sort({ taskDate: 1, createdAt: 1 })
-    .lean();
-  const rates = new Map();
-  for (const task of tasks) {
-    if (!rates.has(task.taskDate)) {
-      rates.set(task.taskDate, Number(task.rateAtSubmission || 0));
-    }
-  }
-  const approved = new Set(
-    tasks.filter((task) => task.status === "approved").map((task) => task.taskDate),
-  );
-  return [...approved].reduce((total, date) => total + rates.get(date), 0);
-};
-
 // The figures printed on the slip, or null when no salary has been set.
 const buildSlipData = async (user, year, monthIndex) => {
-  const base = await monthlySalaryOf(user);
-  const incentive =
-    user.role === "lead_generator"
-      ? Math.round(await leadIncentive(user._id, year, monthIndex))
-      : 0;
-  if (!base && !incentive) return null;
+  const salaryRecord = await Salary.findOne({ userId: user._id }).lean();
+  const base = salaryRecord?.amount || 0;
+  if (!base) return null;
 
-  let attendance = null;
-  let sundayDeduction = 0;
-  let attendanceDeduction = 0;
-  if (!NO_ATTENDANCE_ROLES.includes(user.role)) {
-    const report = await buildMonthlyReport(String(user._id), monthIndex, year, {
-      openShiftCountsAsPresent: true,
-    });
-    const { summary, salary, meta } = report;
-    sundayDeduction = Math.min(salary.sundayDeduction, base);
-    attendanceDeduction = Math.min(salary.regularDeduction, base - sundayDeduction);
-    attendance = {
-      daysInMonth: meta.daysInMonth,
-      workingDays: summary.workingDays,
-      weekends: summary.weekends,
-      present: summary.present,
-      halfDay: summary.halfDay,
-      shortLeave: summary.shortLeave,
-      absent: summary.absent,
-      paidLeave: summary.paidCasualLeaveDays,
-      unpaidLeave: summary.unpaidLeaveDays,
-      payableDays: salary.payableDays,
-    };
-  }
+  const report = await buildMonthlyReport(String(user._id), monthIndex, year, {
+    openShiftCountsAsPresent: true,
+  });
+  const { summary, salary, meta } = report;
+  const sundayDeduction = Math.min(salary.sundayDeduction, base);
+  const attendanceDeduction = Math.min(salary.regularDeduction, base - sundayDeduction);
+  const attendance = {
+    daysInMonth: meta.daysInMonth,
+    workingDays: summary.workingDays,
+    weekends: summary.weekends,
+    present: summary.present,
+    halfDay: summary.halfDay,
+    shortLeave: summary.shortLeave,
+    absent: summary.absent,
+    paidLeave: summary.paidCasualLeaveDays,
+    unpaidLeave: summary.unpaidLeaveDays,
+    payableDays: salary.payableDays,
+  };
 
-  const grossEarnings = base + incentive;
+  const grossEarnings = base;
   const totalDeductions = attendanceDeduction + sundayDeduction;
   return {
     month: MONTH_NAMES[monthIndex],
@@ -101,7 +56,6 @@ const buildSlipData = async (user, year, monthIndex) => {
     attendance,
     earnings: [
       ["Monthly salary", base],
-      ...(incentive ? [["Lead incentive", incentive]] : []),
     ],
     deductions: [
       ["Absent / short hours / unpaid leave", attendanceDeduction],
@@ -284,6 +238,10 @@ const listMonth = async (req, res) => {
     if (req.user.role === "trainer") {
       const users = await User.find(everyoneFilter(req)).select("_id").lean();
       filter.userId = { $in: users.map((user) => user._id) };
+    } else {
+      filter.userId = {
+        $nin: await User.distinct("_id", { role: { $in: REMOVED_ROLES } }),
+      };
     }
     const slips = await SalarySlip.find(filter).lean();
     return res.json({

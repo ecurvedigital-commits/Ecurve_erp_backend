@@ -18,7 +18,6 @@ const {
   isValidMonth,
 } = require("../utils/projectOnboardingTarget");
 const { getTodayEmployeeAbsences } = require("../utils/todayEmployeeAbsences");
-const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
 
@@ -227,9 +226,6 @@ const getTrainerDashboard = async (req, res) => {
       tasksCount,
       recentProjects,
       recentTasks,
-      creatorVideosCount,
-      pendingCreatorVideosCount,
-      recentCreatorVideos,
       marketingEmployeesCount,
       assignedMarketingEmployeesCount,
       pendingMarketingSubmissionsCount,
@@ -254,19 +250,6 @@ const getTrainerDashboard = async (req, res) => {
           .populate("submissions.employeeId", "name email")
           .populate("assignedBy", "name email role")
           .sort({ createdAt: -1 }),
-        ContentCreatorVideo.countDocuments({ trainerId }),
-        ContentCreatorVideo.countDocuments({
-          trainerId,
-          reviewStatus: "pending",
-        }),
-        ContentCreatorVideo.find({ trainerId })
-          .populate("creatorId", "name email profilePhoto")
-          .populate(
-            "taskId",
-            "title script topic description taskDate scheduleType periodStart periodEnd periodMonth videoCount logoUrl status",
-          )
-          .sort({ submittedAt: -1 })
-          .limit(5),
         User.countDocuments({
           role: "marketing_employee",
           isActive: { $ne: false },
@@ -305,8 +288,6 @@ const getTrainerDashboard = async (req, res) => {
       stats: {
         totalAssignedProjects: projectsCount,
         totalAssignedTasks: tasksCount,
-        totalCreatorVideoSubmissions: creatorVideosCount,
-        pendingCreatorVideoReviews: pendingCreatorVideosCount,
         totalMarketingEmployees: marketingEmployeesCount,
         assignedMarketingEmployees: assignedMarketingEmployeesCount,
         pendingMarketingSubmissions: pendingMarketingSubmissionsCount,
@@ -320,7 +301,6 @@ const getTrainerDashboard = async (req, res) => {
       attendanceOverview,
       recentProjects,
       recentTasks,
-      recentCreatorVideos,
     });
   } catch (error) {
     res.status(500).json({

@@ -1,3 +1,6 @@
+// Roles that no longer exist. Their old accounts cannot sign in or be listed.
+const REMOVED_ROLES = ["content_creator", "lead_generator"];
+
 // Everyone who can be given a subtask. Admins only watch.
 const ASSIGNEE_ROLES = [
   "employee",
@@ -5,8 +8,6 @@ const ASSIGNEE_ROLES = [
   "hr",
   "meeting_coordinator",
   "marketing_employee",
-  "lead_generator",
-  "content_creator",
 ];
 
 const roleLabel = (role) =>
@@ -20,4 +21,4 @@ const roleLabel = (role) =>
 const hasScreenshot = (files) =>
   (files || []).some((file) => file.mimetype?.startsWith("image/"));
 
-module.exports = { ASSIGNEE_ROLES, roleLabel, hasScreenshot };
+module.exports = { REMOVED_ROLES, ASSIGNEE_ROLES, roleLabel, hasScreenshot };

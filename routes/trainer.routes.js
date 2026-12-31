@@ -27,16 +27,6 @@ const {
   updateTaskStatus,
 } = require("../controllers/trainer.controller");
 const {
-  getTrainerContentCreators,
-  setCreatorContract,
-  createCreatorTask,
-  getTrainerCreatorTasks,
-  updateCreatorTask,
-  deleteCreatorTask,
-  getTrainerCreatorVideos,
-  reviewCreatorVideo,
-} = require("../controllers/contentCreator.controller");
-const {
   createMarketingTarget,
   updateMarketingTarget,
   deleteMarketingTarget,
@@ -56,11 +46,6 @@ const {
   getMeetingCoordinatorTargets,
   updateMeetingCoordinatorTargets,
 } = require("../controllers/meetingCoordinator.controller");
-const {
-  getTrainerLeadGeneratorTasks,
-  reviewLeadGeneratorTask,
-  deleteLeadGeneratorTask,
-} = require("../controllers/leadGenerator.controller");
 const {
   punchIn,
   punchOut,
@@ -282,21 +267,6 @@ router.delete(
   authorizeRoles("trainer"),
   deleteMeetingCoordinatorTask,
 );
-router.get(
-  "/lead-generators/leads",
-  authorizeRoles("trainer"),
-  getTrainerLeadGeneratorTasks,
-);
-router.patch(
-  "/lead-generators/leads/:taskId/review",
-  authorizeRoles("trainer"),
-  reviewLeadGeneratorTask,
-);
-router.delete(
-  "/lead-generators/leads/:taskId",
-  authorizeRoles("trainer"),
-  deleteLeadGeneratorTask,
-);
 
 router.get("/marketing/dashboard", getTrainerMarketingDashboard);
 router.get("/marketing/employees", getTrainerMarketingEmployees);
@@ -319,47 +289,5 @@ router.delete(
   deleteMarketingSubmission,
 );
 
-router.get(
-  "/content-creators",
-  authorizeRoles("trainer"),
-  getTrainerContentCreators,
-);
-router.put(
-  "/content-creators/:creatorId/contract",
-  authorizeRoles("trainer"),
-  setCreatorContract,
-);
-router.get(
-  "/content-creator-tasks",
-  authorizeRoles("trainer"),
-  getTrainerCreatorTasks,
-);
-router.post(
-  "/content-creator-tasks",
-  authorizeRoles("trainer"),
-  upload.single("logo"),
-  createCreatorTask,
-);
-router.patch(
-  "/content-creator-tasks/:taskId",
-  authorizeRoles("trainer"),
-  upload.single("logo"),
-  updateCreatorTask,
-);
-router.delete(
-  "/content-creator-tasks/:taskId",
-  authorizeRoles("trainer"),
-  deleteCreatorTask,
-);
-router.get(
-  "/content-creator-videos",
-  authorizeRoles("trainer"),
-  getTrainerCreatorVideos,
-);
-router.patch(
-  "/content-creator-videos/:submissionId/review",
-  authorizeRoles("trainer"),
-  reviewCreatorVideo,
-);
 
 module.exports = router;

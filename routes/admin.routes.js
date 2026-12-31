@@ -10,17 +10,9 @@ const {
   createTrainer,
   createMarketingEmployee,
   createMeetingCoordinator,
-  createLeadGenerator,
   getMarketingEmployees,
   updateMarketingEmployeeStatus,
   deleteMarketingEmployee,
-  createContentCreator,
-  getContentCreators,
-  getContentCreator,
-  updateContentCreatorContract,
-  changeContentCreatorPassword,
-  updateContentCreatorStatus,
-  deleteContentCreator,
   getAllUsers,
   getAdminDashboard,
   setAdminProjectOnboardingTarget,
@@ -59,11 +51,6 @@ const {
   createMarketingTarget,
   getMarketingEmployeesWithTargets,
 } = require("../controllers/marketing.controller");
-const {
-  getAdminLeadGenerators,
-  getAdminApprovedLeadGeneratorLeads,
-  setAdminLeadGeneratorRate,
-} = require("../controllers/leadGenerator.controller");
 const { getAdminExpenses } = require("../controllers/expense.controller");
 
 const router = express.Router();
@@ -109,23 +96,6 @@ router.post(
   createMeetingCoordinator,
 );
 router.post(
-  "/create-lead-generator",
-  isAdmin,
-  upload.single("profilePhoto"),
-  createLeadGenerator,
-);
-router.get("/lead-generators", isAdmin, getAdminLeadGenerators);
-router.get(
-  "/lead-generators/approved-leads",
-  isAdmin,
-  getAdminApprovedLeadGeneratorLeads,
-);
-router.put(
-  "/lead-generators/:leadGeneratorId/rate",
-  isAdmin,
-  setAdminLeadGeneratorRate,
-);
-router.post(
   "/create-trainer",
   isAdmin,
   upload.single("profilePhoto"),
@@ -158,33 +128,6 @@ router.delete(
   isAdmin,
   deleteMarketingEmployee,
 );
-router.post(
-  "/create-content-creator",
-  isAdmin,
-  upload.single("profilePhoto"),
-  createContentCreator,
-);
-router.get("/content-creators", isAdmin, getContentCreators);
-router.get("/content-creators/:userId", isAdmin, getContentCreator);
-router.put(
-  "/content-creators/:userId/contract",
-  isAdmin,
-  upload.none(),
-  updateContentCreatorContract,
-);
-router.put(
-  "/content-creators/:userId/password",
-  isAdmin,
-  upload.none(),
-  changeContentCreatorPassword,
-);
-router.patch(
-  "/content-creators/:userId/status",
-  isAdmin,
-  upload.none(),
-  updateContentCreatorStatus,
-);
-router.delete("/content-creators/:userId", isAdmin, deleteContentCreator);
 router.get("/users", isAdmin, getAllUsers);
 router.get("/expenses", isAdmin, getAdminExpenses);
 router.get("/dashboard", isAdmin, getAdminDashboard);

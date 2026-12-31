@@ -6,11 +6,6 @@ const {
   getMeetingCoordinatorDashboard,
   getMeetingCoordinatorTasks,
   getMeetingCoordinatorTaskSummary,
-  getApprovedLeadGeneratorLeads,
-  getMeetingCoordinatorLeadGeneratorSubmissions,
-  updateApprovedLeadMeetingStatus,
-  replaceApprovedLeadMeetingScreenshot,
-  removeApprovedLeadMeetingScreenshot,
   uploadMeetingCoordinatorTask,
 } = require("../controllers/meetingCoordinator.controller");
 const {
@@ -34,25 +29,6 @@ router.use(
 
 router.get("/dashboard", getMeetingCoordinatorDashboard);
 router.get("/tasks/summary", getMeetingCoordinatorTaskSummary);
-router.get(
-  "/lead-generator-submissions",
-  getMeetingCoordinatorLeadGeneratorSubmissions,
-);
-router.get("/approved-leads", getApprovedLeadGeneratorLeads);
-router.patch(
-  "/approved-leads/:leadId/meeting-status",
-  upload.single("screenshot"),
-  updateApprovedLeadMeetingStatus,
-);
-router.put(
-  "/approved-leads/:leadId/meeting-screenshot",
-  upload.single("screenshot"),
-  replaceApprovedLeadMeetingScreenshot,
-);
-router.delete(
-  "/approved-leads/:leadId/meeting-screenshot",
-  removeApprovedLeadMeetingScreenshot,
-);
 router.get("/attendance/today", getTodayAttendance);
 router.get("/attendance", getMyAttendanceRecords);
 router.get("/salary", getMySalary);

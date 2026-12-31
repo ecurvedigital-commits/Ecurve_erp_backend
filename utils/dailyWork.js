@@ -2,13 +2,10 @@ const Task = require("../models/task.model");
 const EmployeeProjectTask = require("../models/employeeProjectTask.model");
 const DailyWorkReport = require("../models/dailyWorkReport.model");
 const MeetingCoordinatorTask = require("../models/meetingCoordinatorTask.model");
-const LeadGeneratorTask = require("../models/leadGeneratorTask.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
-const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
 const Subtask = require("../models/subtask.model");
 require("../models/clientProject.model");
-require("../models/contentCreatorTask.model");
 
 // Roles that may punch out without reporting any work.
 const TASK_EXEMPT_ROLES = ["trainer", "admin"];
@@ -38,9 +35,7 @@ const collectDailyWork = async ({ start, end, userId }) => {
     reports,
     tasks,
     meetings,
-    leads,
     marketing,
-    videos,
   ] = await Promise.all([
       Subtask.find({ completedAt: range, ...own("employeeId") })
         .populate("clientProjectId", "clientName projectName")
@@ -58,17 +53,10 @@ const collectDailyWork = async ({ start, end, userId }) => {
         createdAt: range,
         ...own("coordinatorId"),
       }).lean(),
-      LeadGeneratorTask.find({
-        createdAt: range,
-        ...own("leadGeneratorId"),
-      }).lean(),
       MarketingSubmission.find({
         createdAt: range,
         ...own("marketingEmployeeId"),
       }).lean(),
-      ContentCreatorVideo.find({ submittedAt: range, ...own("creatorId") })
-        .populate("taskId")
-        .lean(),
     ]);
 
   const entries = [];
@@ -139,16 +127,6 @@ const collectDailyWork = async ({ start, end, userId }) => {
       at: item.createdAt,
     });
   }
-  for (const item of leads) {
-    add({
-      userId: String(item.leadGeneratorId),
-      project: "Lead generation",
-      title: item.title,
-      description: item.description,
-      images: images([], item.screenshotUrl),
-      at: item.createdAt,
-    });
-  }
   for (const item of marketing) {
     add({
       userId: String(item.marketingEmployeeId),
@@ -159,16 +137,6 @@ const collectDailyWork = async ({ start, end, userId }) => {
       at: item.createdAt,
     });
   }
-  for (const item of videos) {
-    add({
-      userId: String(item.creatorId),
-      project: item.taskId?.clientName || "Content creation",
-      title: item.taskId?.title || "Video submitted",
-      link: item.videoUrl,
-      at: item.submittedAt,
-    });
-  }
-
   return entries.sort((first, second) => first.at - second.at);
 };
 

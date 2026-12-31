@@ -8,9 +8,6 @@ const ClientProject = require("../models/clientProject.model");
 const Salary = require("../models/salary");
 const Attendance = require("../models/attendance.model");
 const Task = require("../models/task.model");
-const ContentCreatorContract = require("../models/contentCreatorContract.model");
-const ContentCreatorTask = require("../models/contentCreatorTask.model");
-const ContentCreatorVideo = require("../models/contentCreatorVideo.model");
 const ProjectOnboardingTarget = require("../models/projectOnboardingTarget.model");
 const { PROJECT_CATEGORY_KEYS } = require("../utils/projectCategories");
 const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
@@ -113,12 +110,8 @@ const loginMarketingEmployee = (req, res) =>
   loginStaffRole(req, res, "marketing_employee");
 const loginMeetingCoordinator = (req, res) =>
   loginStaffRole(req, res, "meeting_coordinator");
-const loginLeadGenerator = (req, res) =>
-  loginStaffRole(req, res, "lead_generator");
 const loginEmployeePortal = (req, res) =>
-  loginStaffRole(req, res, ["employee", "content_creator"]);
-const loginContentCreator = (req, res) =>
-  loginStaffRole(req, res, "content_creator");
+  loginStaffRole(req, res, "employee");
 
 const createStaffUser = async (req, res, role) => {
   try {
@@ -129,8 +122,6 @@ const createStaffUser = async (req, res, role) => {
       phone,
       designation,
       department,
-      monthlySalary,
-      monthlyVideoTarget,
     } = req.body;
 
     if (!name || !email || !password) {
@@ -140,32 +131,10 @@ const createStaffUser = async (req, res, role) => {
       });
     }
 
-    const creatorSalary =
-      typeof monthlySalary === "number" ||
-      (typeof monthlySalary === "string" && monthlySalary.trim() !== "")
-        ? Number(monthlySalary)
-        : NaN;
-    const creatorVideoTarget =
-      typeof monthlyVideoTarget === "number" ||
-      (typeof monthlyVideoTarget === "string" &&
-        monthlyVideoTarget.trim() !== "")
-        ? Number(monthlyVideoTarget)
-        : NaN;
-    if (
-      role === "content_creator" &&
-      (!Number.isFinite(creatorSalary) ||
-        creatorSalary < 0 ||
-        !Number.isInteger(creatorVideoTarget) ||
-        creatorVideoTarget < 1)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "A positive integer monthlyVideoTarget and non-negative monthlySalary are required when creating a content creator",
-      });
-    }
-
-    const existingUser = await User.findOne({ email });
+    // Includes accounts of removed roles, whose email is still taken.
+    const existingUser = await User.findOne({ email }).setOptions({
+      includeRemoved: true,
+    });
     if (existingUser) {
       return res.status(400).json({
         success: false,
@@ -193,20 +162,6 @@ const createStaffUser = async (req, res, role) => {
       profilePhoto: profilePhotoUrl,
     });
 
-    let creatorContract = null;
-    if (role === "content_creator") {
-      try {
-        creatorContract = await ContentCreatorContract.create({
-          creatorId: newUser._id,
-          monthlyVideoTarget: creatorVideoTarget,
-          monthlySalary: creatorSalary,
-        });
-      } catch (error) {
-        await User.findByIdAndDelete(newUser._id);
-        throw error;
-      }
-    }
-
     res.status(201).json({
       success: true,
       message: `${role} account created successfully`,
@@ -220,13 +175,6 @@ const createStaffUser = async (req, res, role) => {
         department: newUser.department,
         profilePhoto: newUser.profilePhoto,
         isActive: newUser.isActive !== false,
-        ...(creatorContract
-          ? {
-              monthlySalary: creatorContract.monthlySalary,
-              monthlyVideoTarget: creatorContract.monthlyVideoTarget,
-              contract: creatorContract,
-            }
-          : {}),
       },
     });
   } catch (error) {
@@ -245,11 +193,6 @@ const createMarketingEmployee = (req, res) =>
   createStaffUser(req, res, "marketing_employee");
 const createMeetingCoordinator = (req, res) =>
   createStaffUser(req, res, "meeting_coordinator");
-const createLeadGenerator = (req, res) =>
-  createStaffUser(req, res, "lead_generator");
-const createContentCreator = (req, res) =>
-  createStaffUser(req, res, "content_creator");
-
 const getMarketingEmployees = async (req, res) => {
   try {
     const filter = { role: "marketing_employee" };
@@ -362,291 +305,6 @@ const deleteMarketingEmployee = async (req, res) => {
       message:
         "Marketing employee deactivated; attendance, targets, and submission history were retained",
       data: marketingEmployee,
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
-  }
-};
-
-const getContentCreators = async (req, res) => {
-  try {
-    const filter = { role: "content_creator" };
-    if (req.query.isActive !== undefined) {
-      if (!["true", "false"].includes(String(req.query.isActive).toLowerCase())) {
-        return res.status(400).json({
-          success: false,
-          message: "isActive must be true or false",
-        });
-      }
-      filter.isActive =
-        String(req.query.isActive).toLowerCase() === "true"
-          ? { $ne: false }
-          : false;
-    }
-
-    const creators = await User.find(filter)
-      .select("-password")
-      .sort({ createdAt: -1 })
-      .lean();
-    const creatorIds = creators.map((creator) => creator._id);
-    const contracts = await ContentCreatorContract.find({
-      creatorId: { $in: creatorIds },
-    })
-      .select("creatorId trainerId monthlyVideoTarget monthlySalary")
-      .lean();
-    const contractByCreator = new Map(
-      contracts.map((contract) => [contract.creatorId.toString(), contract]),
-    );
-
-    return res.status(200).json({
-      success: true,
-      total: creators.length,
-      creators: creators.map((creator) => ({
-        ...creator,
-        isActive: creator.isActive !== false,
-        contract: contractByCreator.get(creator._id.toString()) || null,
-        monthlySalary:
-          contractByCreator.get(creator._id.toString())?.monthlySalary ?? null,
-      })),
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
-  }
-};
-
-const getContentCreator = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    if (!mongoose.isValidObjectId(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid content creator ID is required",
-      });
-    }
-
-    const [creator, contract] = await Promise.all([
-      User.findOne({
-        _id: userId,
-        role: "content_creator",
-      })
-        .select("-password")
-        .lean(),
-      ContentCreatorContract.findOne({ creatorId: userId })
-        .select("creatorId trainerId monthlyVideoTarget monthlySalary")
-        .lean(),
-    ]);
-    if (!creator) {
-      return res.status(404).json({
-        success: false,
-        message: "Content creator not found",
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      creator: {
-        ...creator,
-        isActive: creator.isActive !== false,
-        contract,
-        monthlySalary: contract?.monthlySalary ?? null,
-      },
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
-  }
-};
-
-const updateContentCreatorContract = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const { monthlyVideoTarget, monthlySalary } = req.body || {};
-    const target =
-      typeof monthlyVideoTarget === "number" ||
-      (typeof monthlyVideoTarget === "string" &&
-        monthlyVideoTarget.trim() !== "")
-        ? Number(monthlyVideoTarget)
-        : NaN;
-    const salary =
-      typeof monthlySalary === "number" ||
-      (typeof monthlySalary === "string" && monthlySalary.trim() !== "")
-        ? Number(monthlySalary)
-        : NaN;
-
-    if (
-      !mongoose.isValidObjectId(userId) ||
-      !Number.isInteger(target) ||
-      target < 1 ||
-      !Number.isFinite(salary) ||
-      salary < 0
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "A valid userId, positive integer monthlyVideoTarget, and non-negative monthlySalary are required",
-      });
-    }
-
-    const creator = await User.findOne({
-      _id: userId,
-      role: "content_creator",
-    }).select("_id");
-    if (!creator) {
-      return res.status(404).json({
-        success: false,
-        message: "Content creator not found",
-      });
-    }
-
-    const contract = await ContentCreatorContract.findOneAndUpdate(
-      { creatorId: userId },
-      {
-        $set: {
-          monthlyVideoTarget: target,
-          monthlySalary: salary,
-        },
-        $setOnInsert: { creatorId: userId },
-      },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
-    ).populate("trainerId", "name email");
-
-    return res.status(200).json({
-      success: true,
-      message: "Content creator contract updated successfully",
-      contract,
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
-  }
-};
-
-const changeContentCreatorPassword = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const { newPassword } = req.body || {};
-    if (!mongoose.isValidObjectId(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid content creator ID is required",
-      });
-    }
-    if (typeof newPassword !== "string" || newPassword.length < 8) {
-      return res.status(400).json({
-        success: false,
-        message: "newPassword must be at least 8 characters",
-      });
-    }
-
-    const creator = await User.findOne({
-      _id: userId,
-      role: "content_creator",
-    });
-    if (!creator) {
-      return res.status(404).json({
-        success: false,
-        message: "Content creator not found",
-      });
-    }
-
-    creator.password = await bcrypt.hash(newPassword, 10);
-    await creator.save();
-
-    return res.status(200).json({
-      success: true,
-      message: "Content creator password updated successfully",
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
-  }
-};
-
-const updateContentCreatorStatus = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const { isActive } = req.body || {};
-    if (!mongoose.isValidObjectId(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid content creator ID is required",
-      });
-    }
-    if (typeof isActive !== "boolean") {
-      return res.status(400).json({
-        success: false,
-        message: "isActive must be a boolean",
-      });
-    }
-
-    const creator = await User.findOneAndUpdate(
-      { _id: userId, role: "content_creator" },
-      { $set: { isActive } },
-      { new: true, runValidators: true },
-    ).select("-password");
-
-    if (!creator) {
-      return res.status(404).json({
-        success: false,
-        message: "Content creator not found",
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: `Content creator account ${isActive ? "activated" : "deactivated"} successfully`,
-      creator,
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Server error",
-    });
-  }
-};
-
-const deleteContentCreator = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    if (!mongoose.isValidObjectId(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid content creator ID is required",
-      });
-    }
-
-    const creator = await User.findOne({
-      _id: userId,
-      role: "content_creator",
-    });
-    if (!creator) {
-      return res.status(404).json({
-        success: false,
-        message: "Content creator not found",
-      });
-    }
-
-    await ContentCreatorVideo.deleteMany({ creatorId: userId });
-    await ContentCreatorTask.deleteMany({ creatorId: userId });
-    await ContentCreatorContract.deleteOne({ creatorId: userId });
-    await creator.deleteOne();
-
-    return res.status(200).json({
-      success: true,
-      message: "Content creator and all related data deleted successfully",
-      data: { id: userId },
     });
   } catch (error) {
     return res.status(500).json({
@@ -1299,7 +957,7 @@ const getAllEmployeeTasks = async (req, res) => {
 const getWorkTaskUsers = async (req, res) => {
   try {
     const users = await User.find({
-      role: { $in: ["employee", "content_creator"] },
+      role: "employee",
     })
       .select("_id name email role designation department profilePhoto isActive")
       .sort({ name: 1 });
@@ -1320,12 +978,12 @@ const getWorkTaskUsers = async (req, res) => {
 const getAllWorkTasks = async (req, res) => {
   try {
     const { userId, role } = req.query;
-    const supportedRoles = ["employee", "content_creator"];
+    const supportedRoles = ["employee"];
 
     if (role !== undefined && !supportedRoles.includes(role)) {
       return res.status(400).json({
         success: false,
-        message: "role must be employee or content_creator",
+        message: "role must be employee",
       });
     }
     if (userId !== undefined && !mongoose.isValidObjectId(userId)) {
@@ -1344,67 +1002,28 @@ const getAllWorkTasks = async (req, res) => {
       if (!selectedUser) {
         return res.status(404).json({
           success: false,
-          message: "Employee or content creator not found",
+          message: "Employee not found",
         });
       }
     }
 
-    const includeEmployeeTasks = !role || role === "employee";
-    const includeCreatorTasks = !role || role === "content_creator";
-    const [employeeTasks, creatorTasks] = await Promise.all([
-      includeEmployeeTasks
-        ? Task.find(userId ? { employeeId: userId } : {})
-            .populate(
-              "employeeId",
-              "name email department designation profilePhoto",
-            )
-            .populate("assignedBy", "name email role")
-            .populate("trainerId", "name email role")
-            .populate("activeClientId", "clientName projectName")
-            .populate("submissions.employeeId", "name email")
-            .populate("submissions.reviewedBy", "name email role")
-            .sort({ createdAt: -1 })
-            .lean()
-        : [],
-      includeCreatorTasks
-        ? ContentCreatorTask.find(userId ? { creatorId: userId } : {})
-            .populate("creatorId", "name email profilePhoto")
-            .populate("trainerId", "name email")
-            .sort({ createdAt: -1 })
-            .lean()
-        : [],
-    ]);
-
-    const creatorTaskIds = creatorTasks.map((task) => task._id);
-    const creatorVideos = creatorTaskIds.length
-      ? await ContentCreatorVideo.find({ taskId: { $in: creatorTaskIds } })
-          .populate("reviewedBy", "name email role")
-          .sort({ submittedAt: -1 })
-          .lean()
-      : [];
-    const videosByTask = new Map();
-    for (const video of creatorVideos) {
-      const taskId = video.taskId.toString();
-      const taskVideos = videosByTask.get(taskId) || [];
-      taskVideos.push(video);
-      videosByTask.set(taskId, taskVideos);
-    }
-
-    const creatorTasksWithVideos = creatorTasks.map((task) => ({
-      ...task,
-      videos: videosByTask.get(task._id.toString()) || [],
-    }));
+    const employeeTasks = await Task.find(userId ? { employeeId: userId } : {})
+      .populate("employeeId", "name email department designation profilePhoto")
+      .populate("assignedBy", "name email role")
+      .populate("trainerId", "name email role")
+      .populate("activeClientId", "clientName projectName")
+      .populate("submissions.employeeId", "name email")
+      .populate("submissions.reviewedBy", "name email role")
+      .sort({ createdAt: -1 })
+      .lean();
 
     return res.status(200).json({
       success: true,
       selectedUser,
       totals: {
         employeeTasks: employeeTasks.length,
-        creatorTasks: creatorTasksWithVideos.length,
-        creatorVideoSubmissions: creatorVideos.length,
       },
       employeeTasks,
-      creatorTasks: creatorTasksWithVideos,
     });
   } catch (error) {
     return res.status(500).json({
@@ -1424,13 +1043,6 @@ const deleteAllWorkTasks = async (req, res) => {
       });
     }
 
-    const creatorTaskIds = await ContentCreatorTask.distinct("_id");
-    const deletedCreatorVideos = creatorTaskIds.length
-      ? await ContentCreatorVideo.deleteMany({
-          taskId: { $in: creatorTaskIds },
-        })
-      : { deletedCount: 0 };
-    const deletedCreatorTasks = await ContentCreatorTask.deleteMany({});
     const deletedEmployeeTasks = await Task.deleteMany({});
 
     return res.status(200).json({
@@ -1438,8 +1050,6 @@ const deleteAllWorkTasks = async (req, res) => {
       message: "All work-task data deleted successfully",
       deleted: {
         employeeTasks: deletedEmployeeTasks.deletedCount,
-        creatorTasks: deletedCreatorTasks.deletedCount,
-        creatorVideoSubmissions: deletedCreatorVideos.deletedCount,
       },
     });
   } catch (error) {
@@ -1453,10 +1063,10 @@ const deleteAllWorkTasks = async (req, res) => {
 const deleteWorkTask = async (req, res) => {
   try {
     const { taskType, taskId } = req.params;
-    if (!["employee", "creator"].includes(taskType)) {
+    if (taskType !== "employee") {
       return res.status(400).json({
         success: false,
-        message: "taskType must be employee or creator",
+        message: "taskType must be employee",
       });
     }
     if (!mongoose.isValidObjectId(taskId)) {
@@ -1466,40 +1076,20 @@ const deleteWorkTask = async (req, res) => {
       });
     }
 
-    if (taskType === "employee") {
-      const task = await Task.findById(taskId);
-      if (!task) {
-        return res.status(404).json({
-          success: false,
-          message: "Employee task not found",
-        });
-      }
-
-      const deletedEmployeeSubmissions = task.submissions.length;
-      await task.deleteOne();
-      return res.status(200).json({
-        success: true,
-        message: "Employee task deleted",
-        deletedEmployeeSubmissions,
-      });
-    }
-
-    const task = await ContentCreatorTask.findById(taskId);
+    const task = await Task.findById(taskId);
     if (!task) {
       return res.status(404).json({
         success: false,
-        message: "Content creator task not found",
+        message: "Employee task not found",
       });
     }
 
-    const submissionDeleteResult = await ContentCreatorVideo.deleteMany({
-      taskId: task._id,
-    });
+    const deletedEmployeeSubmissions = task.submissions.length;
     await task.deleteOne();
     return res.status(200).json({
       success: true,
-      message: "Content creator task deleted",
-      deletedVideoSubmissions: submissionDeleteResult.deletedCount,
+      message: "Employee task deleted",
+      deletedEmployeeSubmissions,
     });
   } catch (error) {
     return res.status(500).json({
@@ -1640,26 +1230,16 @@ module.exports = {
   loginEmployee,
   loginMarketingEmployee,
   loginMeetingCoordinator,
-  loginLeadGenerator,
   loginEmployeePortal,
-  loginContentCreator,
   createAdmin,
   createEmployee,
   createHr,
   createTrainer,
   createMarketingEmployee,
   createMeetingCoordinator,
-  createLeadGenerator,
   getMarketingEmployees,
   updateMarketingEmployeeStatus,
   deleteMarketingEmployee,
-  createContentCreator,
-  getContentCreators,
-  getContentCreator,
-  updateContentCreatorContract,
-  changeContentCreatorPassword,
-  updateContentCreatorStatus,
-  deleteContentCreator,
   getAllUsers,
   getAdminDashboard,
   setAdminProjectOnboardingTarget,
