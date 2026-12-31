@@ -6,6 +6,8 @@ const { uploadToCloudinary } = require("../config/cloudinary");
 const { getTodayEmployeeAbsences } = require("../utils/todayEmployeeAbsences");
 const { blockPunchOutWithoutWork } = require("../utils/dailyWork");
 
+const { getDayStatus } = require("../utils/dayStatus");
+
 const MONTH_NAMES = [
   "January",
   "February",
@@ -22,7 +24,11 @@ const MONTH_NAMES = [
 ];
 
 const getAttendanceDisplayStatus = (record) => {
-  if (record.attendanceStatus === "present") return "Present";
+  if (record.attendanceStatus === "present") {
+    return getDayStatus(record, {
+      isSunday: String(record.day || "").startsWith("Sun"),
+    });
+  }
   if (record.attendanceStatus === "absent") return "Absent";
   return record.punchOutTime || record.punchOutFormattedTime
     ? record.status || "punched-out"

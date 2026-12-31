@@ -66,16 +66,17 @@ const salarySlipPdf = (data) =>
           ["Days in month", a.daysInMonth],
           ["Working days", a.workingDays],
           ["Weekly offs", a.weekends],
+          ["Payable days", a.payableDays],
         ],
         [
-          ["Days present", a.present],
+          ["Full days", a.present],
+          ["Short leaves", a.shortLeave ?? 0],
           ["Half days", a.halfDay],
-          ["Days absent", a.absent],
         ],
         [
+          ["Days absent", a.absent],
           ["Paid leave", a.paidLeave],
           ["Unpaid leave", a.unpaidLeave],
-          ["Payable days", a.payableDays],
         ],
       ]);
     }

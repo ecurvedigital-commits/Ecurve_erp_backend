@@ -8,6 +8,7 @@ const {
   getLeaveDaysInMonth,
   isCasualLeaveType,
 } = require("../utils/casualLeaveQuota");
+const { getDayStatus } = require("../utils/dayStatus");
 
 const MONTH_NAMES = [
   "January",
@@ -43,8 +44,11 @@ const getApprovedLeaveByDay = (leaves, year, monthIndex) => {
   return leaveByDay;
 };
 
-const canViewHrmsReport = (role) =>
-  ["admin", "hr", "trainer", "employee"].includes(role);
+// These roles may open other people's reports; everyone else sees their own.
+const reportUserId = (req) =>
+  ["admin", "hr", "trainer"].includes(req.user.role)
+    ? req.query.userId || req.user.userId
+    : req.user.userId;
 
 const canTrainerViewHrmsUser = async (trainerId, userId) => {
   const user = await User.findById(userId).select("_id role").lean();
@@ -59,11 +63,9 @@ const canTrainerViewHrmsUser = async (trainerId, userId) => {
 };
 
 const getAttendanceRecordStatus = (record) => {
-  if (record.attendanceStatus === "present") return "Present";
-  if (record.attendanceStatus === "absent") return "Absent";
-  return record.punchOutTime || record.punchOutFormattedTime
-    ? record.status || "punched-out"
-    : "Absent";
+  const isSunday =
+    new Date(record.year, MONTH_NAMES.indexOf(record.month), record.date).getDay() === 0;
+  return getDayStatus(record, { isSunday });
 };
 
 const getHrmsEmployees = async (req, res) => {
@@ -253,6 +255,7 @@ const buildMonthlyReport = async (
     let presentCount = 0;
     let absentCount = 0;
     let halfDayCount = 0;
+    let shortLeaveCount = 0;
     let leavesCount = 0;
     let paidCasualLeaveDays = 0;
     let weekendsCount = 0;
@@ -288,37 +291,11 @@ const buildMonthlyReport = async (
       }
 
       if (record) {
-        if (
-          record.attendanceStatus === "absent" ||
-          (!record.attendanceStatus &&
-            !record.punchOutTime &&
-            !record.punchOutFormattedTime)
-        ) {
-          absentCount++;
-          calendar[day] = {
-            status: "Absent",
-            inTime: record.time || "-",
-            outTime: "-",
-            hours: "0h",
-          };
-          continue;
-        }
-
-        const totalHoursNum = record.totalHours
-          ? parseFloat(record.totalHours)
-          : 0;
-
-        let status = "Present";
-        if (
-          !record.attendanceStatus &&
-          totalHoursNum > 0 &&
-          totalHoursNum < 5
-        ) {
-          status = "Half Day";
-          halfDayCount++;
-        } else {
-          presentCount++;
-        }
+        const status = getDayStatus(record, { isSunday });
+        if (status === "Present") presentCount++;
+        else if (status === "Short Leave") shortLeaveCount++;
+        else if (status === "Half Day") halfDayCount++;
+        else absentCount++;
 
         calendar[day] = {
           status,
@@ -369,7 +346,10 @@ const buildMonthlyReport = async (
     const perDayRate = daysInMonth > 0 ? baseSalary / daysInMonth : 0;
     const unpaidLeaveDays = leavesCount - paidCasualLeaveDays;
     const unpaidDays =
-      absentCount + halfDayCount * 0.5 + unpaidLeaveDays;
+      absentCount +
+      halfDayCount * 0.5 +
+      shortLeaveCount * 0.25 +
+      unpaidLeaveDays;
     const sundayDeductionDays =
       absentCount > 3 ? Math.max(0, weekendsCount - markedSundayCount) : 0;
     const sundayDeduction = Math.round(sundayDeductionDays * perDayRate);
@@ -406,6 +386,7 @@ const buildMonthlyReport = async (
       absent: absentCount,
       unapprovedAbsenceDays: absentCount,
       halfDay: halfDayCount,
+      shortLeave: shortLeaveCount,
       leaves: leavesCount,
       paidCasualLeaveDays,
       unpaidLeaveDays,
@@ -444,13 +425,8 @@ const buildMonthlyReport = async (
 
 const getHrmsMonthlyReport = async (req, res) => {
   try {
-    if (!canViewHrmsReport(req.user.role)) {
-      return res.status(403).json({ success: false, message: "Access denied" });
-    }
-
     const now = new Date();
-    const userId =
-      req.user.role === "employee" ? req.user.userId : req.query.userId;
+    const userId = reportUserId(req);
     const month = req.query.month ?? now.getMonth();
     const year = req.query.year ?? now.getFullYear();
 
@@ -510,12 +486,7 @@ const getHrmsMonthlyReport = async (req, res) => {
 
 const getHrmsYearlyReport = async (req, res) => {
   try {
-    if (!canViewHrmsReport(req.user.role)) {
-      return res.status(403).json({ success: false, message: "Access denied" });
-    }
-
-    const userId =
-      req.user.role === "employee" ? req.user.userId : req.query.userId;
+    const userId = reportUserId(req);
     const year = req.query.year || new Date().getFullYear();
 
     if (!userId) {
@@ -609,6 +580,7 @@ const getHrmsYearlyReport = async (req, res) => {
     let totalYearPresent = 0;
     let totalYearAbsent = 0;
     let totalYearHalfDays = 0;
+    let totalYearShortLeaves = 0;
     let totalYearLeaves = 0;
     let totalYearPaidCasualLeaveDays = 0;
     let totalYearSundayDeduction = 0;
@@ -649,6 +621,7 @@ const getHrmsYearlyReport = async (req, res) => {
 
       let present = 0;
       let halfDay = 0;
+      let shortLeave = 0;
       let weekends = 0;
       let leaves = 0;
       let paidCasualLeaveDays = 0;
@@ -670,12 +643,11 @@ const getHrmsYearlyReport = async (req, res) => {
           markedSundayCount++;
         }
         if (record) {
-          if (
-            record.attendanceStatus === "absent" ||
-            (!record.attendanceStatus &&
-              !record.punchOutTime &&
-              !record.punchOutFormattedTime)
-          ) {
+          const status = getDayStatus(record, { isSunday });
+          if (status === "Present") present++;
+          else if (status === "Short Leave") shortLeave++;
+          else if (status === "Half Day") halfDay++;
+          else {
             absent++;
             const isFutureDate =
               yearNum > reportToday.getFullYear() ||
@@ -686,18 +658,6 @@ const getHrmsYearlyReport = async (req, res) => {
             if (!isFutureDate) {
               unapprovedAbsenceDays++;
             }
-            continue;
-          }
-
-          const hours = record.totalHours ? parseFloat(record.totalHours) : 0;
-          if (
-            !record.attendanceStatus &&
-            hours > 0 &&
-            hours < 5
-          ) {
-            halfDay++;
-          } else {
-            present++;
           }
           continue;
         }
@@ -730,7 +690,8 @@ const getHrmsYearlyReport = async (req, res) => {
       }
 
       const perDayRate = daysInMonth > 0 ? baseSalary / daysInMonth : 0;
-      const unpaidDays = absent + halfDay * 0.5 + unpaidLeaveDays;
+      const unpaidDays =
+        absent + halfDay * 0.5 + shortLeave * 0.25 + unpaidLeaveDays;
       const sundayDeductionDays =
         unapprovedAbsenceDays > 3
           ? Math.max(0, weekends - markedSundayCount)
@@ -748,6 +709,7 @@ const getHrmsYearlyReport = async (req, res) => {
       totalYearPresent += present;
       totalYearAbsent += absent;
       totalYearHalfDays += halfDay;
+      totalYearShortLeaves += shortLeave;
       totalYearLeaves += leaves;
       totalYearPaidCasualLeaveDays += paidCasualLeaveDays;
       totalYearSundayDeduction += sundayDeduction;
@@ -770,6 +732,7 @@ const getHrmsYearlyReport = async (req, res) => {
         absent,
         unapprovedAbsenceDays,
         halfDay,
+        shortLeave,
         leaves,
         paidCasualLeaveDays,
         unpaidLeaveDays,
@@ -810,6 +773,7 @@ const getHrmsYearlyReport = async (req, res) => {
       totalYearPresent,
       totalYearAbsent,
       totalYearHalfDays,
+      totalYearShortLeaves,
       totalYearLeaves,
       totalYearPaidCasualLeaveDays,
       totalYearSundayDeduction,

@@ -78,6 +78,7 @@ const buildSlipData = async (user, year, monthIndex) => {
       weekends: summary.weekends,
       present: summary.present,
       halfDay: summary.halfDay,
+      shortLeave: summary.shortLeave,
       absent: summary.absent,
       paidLeave: summary.paidCasualLeaveDays,
       unpaidLeave: summary.unpaidLeaveDays,
@@ -103,7 +104,7 @@ const buildSlipData = async (user, year, monthIndex) => {
       ...(incentive ? [["Lead incentive", incentive]] : []),
     ],
     deductions: [
-      ["Absent / half day / unpaid leave", attendanceDeduction],
+      ["Absent / short hours / unpaid leave", attendanceDeduction],
       ["Weekly off (Sunday)", sundayDeduction],
     ],
     grossEarnings,
