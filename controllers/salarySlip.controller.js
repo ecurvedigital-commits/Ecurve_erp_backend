@@ -274,6 +274,32 @@ const downloadSlip = async (req, res) => {
   }
 };
 
+// All slips sent for one month, with who they belong to.
+const listMonth = async (req, res) => {
+  try {
+    const period = readPeriod(req.query);
+    if (!period) return fail(res, 400, "Valid month (0-11) and year are required");
+    const filter = { ...period };
+    if (req.user.role === "trainer") {
+      const users = await User.find(everyoneFilter(req)).select("_id").lean();
+      filter.userId = { $in: users.map((user) => user._id) };
+    }
+    const slips = await SalarySlip.find(filter).lean();
+    return res.json({
+      success: true,
+      slips: slips
+        .map((slip) => ({
+          ...toRow(slip),
+          name: slip.data.employee.name,
+          designation: slip.data.employee.designation,
+        }))
+        .sort((first, second) => first.name.localeCompare(second.name)),
+    });
+  } catch (error) {
+    return serverError(res, error);
+  }
+};
+
 // Takes slips back from the dashboards, along with their notifications.
 const removeSlips = async (slips) => {
   if (!slips.length) return;
@@ -326,6 +352,7 @@ module.exports = {
   sendSlips,
   listMine,
   findSent,
+  listMonth,
   downloadSlip,
   deleteSlip,
   deleteMonth,

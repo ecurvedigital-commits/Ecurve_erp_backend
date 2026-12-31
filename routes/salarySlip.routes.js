@@ -11,6 +11,7 @@ const sender = authorizeRoles("admin", "trainer");
 router.post("/send", sender, controller.sendSlips);
 router.get("/mine", controller.listMine);
 router.get("/", sender, controller.findSent);
+router.get("/month", sender, controller.listMonth);
 router.get("/:slipId/pdf", controller.downloadSlip);
 router.delete("/", sender, controller.deleteMonth);
 router.delete("/:slipId", sender, controller.deleteSlip);
