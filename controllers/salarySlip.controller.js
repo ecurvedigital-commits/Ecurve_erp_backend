@@ -127,6 +127,18 @@ const readPeriod = ({ month, year }) => {
   return valid ? { monthIndex, year: yearNum } : null;
 };
 
+// Everyone a "send to everyone" reaches. A trainer covers the team and
+// themselves, not other trainers.
+const everyoneFilter = (req) =>
+  req.user.role === "trainer"
+    ? {
+        $or: [
+          { role: { $nin: ["admin", "trainer"] } },
+          { _id: req.user.userId },
+        ],
+      }
+    : { role: { $ne: "admin" } };
+
 // One person when userId is given, otherwise everyone.
 const sendSlips = async (req, res) => {
   try {
@@ -155,17 +167,9 @@ const sendSlips = async (req, res) => {
       }
       users = await User.find({ _id: userId, role: { $ne: "admin" } }).lean();
     } else {
-      // A trainer sends the team's slips and their own, not other trainers'.
       users = await User.find({
         isActive: { $ne: false },
-        ...(req.user.role === "trainer"
-          ? {
-              $or: [
-                { role: { $nin: ["admin", "trainer"] } },
-                { _id: req.user.userId },
-              ],
-            }
-          : { role: { $ne: "admin" } }),
+        ...everyoneFilter(req),
       }).lean();
     }
     if (!users.length) return fail(res, 404, "Employee not found");
@@ -270,4 +274,60 @@ const downloadSlip = async (req, res) => {
   }
 };
 
-module.exports = { sendSlips, listMine, findSent, downloadSlip, buildSlipData };
+// Takes slips back from the dashboards, along with their notifications.
+const removeSlips = async (slips) => {
+  if (!slips.length) return;
+  await SalarySlip.deleteMany({ _id: { $in: slips.map((slip) => slip._id) } });
+  await Notification.deleteMany({
+    type: "salary_slip",
+    $or: slips.map((slip) => ({
+      recipientId: slip.userId,
+      message: new RegExp(`for ${MONTH_NAMES[slip.monthIndex]} ${slip.year} `),
+    })),
+  });
+};
+
+const deleteSlip = async (req, res) => {
+  try {
+    const slip = mongoose.isValidObjectId(req.params.slipId)
+      ? await SalarySlip.findById(req.params.slipId).lean()
+      : null;
+    const allowed =
+      slip &&
+      (req.user.role === "admin" ||
+        (await canTrainerViewHrmsUser(req.user.userId, slip.userId)));
+    if (!allowed) return fail(res, 404, "Salary slip not found");
+    await removeSlips([slip]);
+    return res.json({ success: true, deleted: 1 });
+  } catch (error) {
+    return serverError(res, error);
+  }
+};
+
+// Every slip of one month, for when "send to everyone" was a mistake.
+const deleteMonth = async (req, res) => {
+  try {
+    const period = readPeriod(req.query);
+    if (!period) return fail(res, 400, "Valid month (0-11) and year are required");
+    const filter = { ...period };
+    if (req.user.role === "trainer") {
+      const users = await User.find(everyoneFilter(req)).select("_id").lean();
+      filter.userId = { $in: users.map((user) => user._id) };
+    }
+    const slips = await SalarySlip.find(filter).lean();
+    await removeSlips(slips);
+    return res.json({ success: true, deleted: slips.length });
+  } catch (error) {
+    return serverError(res, error);
+  }
+};
+
+module.exports = {
+  sendSlips,
+  listMine,
+  findSent,
+  downloadSlip,
+  deleteSlip,
+  deleteMonth,
+  buildSlipData,
+};
