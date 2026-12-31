@@ -144,60 +144,15 @@ const getHrmsEmployees = async (req, res) => {
   }
 };
 
-const getHrmsMonthlyReport = async (req, res) => {
-  try {
-    if (!canViewHrmsReport(req.user.role)) {
-      return res.status(403).json({ success: false, message: "Access denied" });
-    }
-
-    const now = new Date();
-    const userId =
-      req.user.role === "employee" ? req.user.userId : req.query.userId;
-    const month = req.query.month ?? now.getMonth();
-    const year = req.query.year ?? now.getFullYear();
-
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "userId is required",
-      });
-    }
-    if (!mongoose.isValidObjectId(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "userId must be a valid ID",
-      });
-    }
-    if (
-      req.user.role === "trainer" &&
-      !(await canTrainerViewHrmsUser(req.user.userId, userId))
-    ) {
-      return res.status(404).json({
-        success: false,
-        message: "Employee not found",
-      });
-    }
-
-    const monthIndex =
-      typeof month === "string" && isNaN(month)
-        ? MONTH_NAMES.findIndex((m) => m.toLowerCase() === month.toLowerCase())
-        : Number(month);
-
-    if (monthIndex < 0 || monthIndex > 11) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid month provided" });
-    }
-
+// The month's attendance and pay for one person; null when there is no such
+// person. Shared by the HRMS screen and the salary slips.
+const buildMonthlyReport = async (
+  userId,
+  monthIndex,
+  yearNum,
+  { openShiftCountsAsPresent = false } = {},
+) => {
     const monthName = MONTH_NAMES[monthIndex];
-    const yearNum = Number(year);
-    if (!Number.isInteger(yearNum) || yearNum < 1900 || yearNum > 9999) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid year provided",
-      });
-    }
-
     const daysInMonth = new Date(yearNum, monthIndex + 1, 0).getDate();
     const firstDayIndex = new Date(yearNum, monthIndex, 1).getDay();
     const nextMonthStart = new Date(Date.UTC(yearNum, monthIndex + 1, 1));
@@ -236,9 +191,7 @@ const getHrmsMonthlyReport = async (req, res) => {
         : null);
 
     if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Employee not found" });
+      return null;
     }
 
     const baseSalary = salaryDoc?.amount || 0;
@@ -266,6 +219,24 @@ const getHrmsMonthlyReport = async (req, res) => {
     attendances.forEach((record) => {
       attendanceMap.set(record.date, record);
     });
+    // A salary slip sent during a working day must not treat a shift that is
+    // still open as an absence.
+    if (openShiftCountsAsPresent) {
+      const todayKey = new Date().toLocaleDateString("en-CA", {
+        timeZone: "Asia/Kolkata",
+      });
+      const [y, m, d] = todayKey.split("-").map(Number);
+      const open = attendanceMap.get(d);
+      if (
+        y === yearNum &&
+        m === monthIndex + 1 &&
+        open?.punchInTime &&
+        !open.punchOutTime &&
+        !open.attendanceStatus
+      ) {
+        attendanceMap.set(d, { ...open, attendanceStatus: "present" });
+      }
+    }
     const approvedLeaveByDay = getApprovedLeaveByDay(
       monthLeaves,
       yearNum,
@@ -467,6 +438,69 @@ const getHrmsMonthlyReport = async (req, res) => {
       calendar,
       payrollVisible: true,
     };
+
+    return reportData;
+};
+
+const getHrmsMonthlyReport = async (req, res) => {
+  try {
+    if (!canViewHrmsReport(req.user.role)) {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+
+    const now = new Date();
+    const userId =
+      req.user.role === "employee" ? req.user.userId : req.query.userId;
+    const month = req.query.month ?? now.getMonth();
+    const year = req.query.year ?? now.getFullYear();
+
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: "userId is required",
+      });
+    }
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "userId must be a valid ID",
+      });
+    }
+    if (
+      req.user.role === "trainer" &&
+      !(await canTrainerViewHrmsUser(req.user.userId, userId))
+    ) {
+      return res.status(404).json({
+        success: false,
+        message: "Employee not found",
+      });
+    }
+
+    const monthIndex =
+      typeof month === "string" && isNaN(month)
+        ? MONTH_NAMES.findIndex((m) => m.toLowerCase() === month.toLowerCase())
+        : Number(month);
+
+    if (monthIndex < 0 || monthIndex > 11) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid month provided" });
+    }
+
+    const yearNum = Number(year);
+    if (!Number.isInteger(yearNum) || yearNum < 1900 || yearNum > 9999) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid year provided",
+      });
+    }
+
+    const reportData = await buildMonthlyReport(userId, monthIndex, yearNum);
+    if (!reportData) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Employee not found" });
+    }
 
     res.status(200).json({ success: true, data: reportData });
   } catch (error) {
@@ -803,4 +837,7 @@ module.exports = {
   getHrmsEmployees,
   getHrmsMonthlyReport,
   getHrmsYearlyReport,
+  buildMonthlyReport,
+  canTrainerViewHrmsUser,
+  MONTH_NAMES,
 };

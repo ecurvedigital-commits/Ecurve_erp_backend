@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const MarketingTarget = require("../models/marketingTarget.model");
 const MarketingSubmission = require("../models/marketingSubmission.model");
+const { hasScreenshot } = require("../utils/roles");
 const User = require("../models/user.model");
 const { uploadToCloudinary } = require("../config/cloudinary");
 
@@ -765,9 +766,16 @@ const submitMarketingWork = async (req, res) => {
       });
     }
 
-    const attachmentUrl = req.file
-      ? await uploadToCloudinary(req.file.buffer, "marketing_submissions")
-      : "";
+    if (!hasScreenshot(req.file ? [req.file] : [])) {
+      return res.status(400).json({
+        success: false,
+        message: "Attach a screenshot to submit this work",
+      });
+    }
+    const attachmentUrl = await uploadToCloudinary(
+      req.file.buffer,
+      "marketing_submissions",
+    );
     const submission = await MarketingSubmission.create({
       targetId: target._id,
       marketingEmployeeId: req.user.userId,

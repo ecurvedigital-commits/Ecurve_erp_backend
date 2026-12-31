@@ -201,7 +201,7 @@ const getReportEmployees = async (date, employeeId) => {
           details: item.details,
           project: item.clientProjectId
             ? `${item.clientProjectId.projectName} (${item.clientProjectId.clientName})`
-            : "Deleted project",
+            : "General task",
           trainerName: item.trainerId?.name || "",
           assignedDate: item.assignedDate,
           dueDate: item.dueDate,

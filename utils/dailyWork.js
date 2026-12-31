@@ -89,6 +89,7 @@ const collectDailyWork = async ({ start, end, userId }) => {
       title: `Subtask: ${item.title}`,
       description: item.note || item.details,
       images: images(item.screenshotUrls),
+      link: item.link,
       at: item.completedAt,
     });
   }

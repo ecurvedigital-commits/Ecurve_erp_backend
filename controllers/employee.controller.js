@@ -8,6 +8,7 @@ const Project = require("../models/project.model");
 const ClientProjectAssignment = require("../models/clientProjectAssignment.model");
 const EmployeeProjectTask = require("../models/employeeProjectTask.model");
 const Salary = require("../models/salary");
+const { hasScreenshot } = require("../utils/roles");
 const { syncProjectProgress } = require("../utils/projectProgress");
 const { uploadToCloudinary } = require("../config/cloudinary");
 const {
@@ -582,6 +583,12 @@ const uploadTask = async (req, res) => {
       ...(req.files?.screenshot || []),
       ...(req.files?.image || []),
     ];
+    if (!hasScreenshot(uploadedFiles)) {
+      return res.status(400).json({
+        success: false,
+        message: "Attach a screenshot to submit this task",
+      });
+    }
     const imageUrls = await Promise.all(
       uploadedFiles.map((file) =>
         uploadToCloudinary(file.buffer, "employee_task_submissions"),
@@ -651,6 +658,12 @@ const uploadClientProjectTask = async (req, res) => {
       });
     }
 
+    if (!hasScreenshot(req.files?.screenshot)) {
+      return res.status(400).json({
+        success: false,
+        message: "Attach a screenshot to upload this task",
+      });
+    }
     const screenshotUrls = await Promise.all(
       (req.files?.screenshot || []).map((file) =>
         uploadToCloudinary(file.buffer, "employee_client_project_tasks"),

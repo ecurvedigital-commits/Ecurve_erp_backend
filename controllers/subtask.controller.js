@@ -6,6 +6,8 @@ const ClientProjectAssignment = require("../models/clientProjectAssignment.model
 const { uploadToCloudinary } = require("../config/cloudinary");
 const { getIndiaDateOf, getIndiaDayRange } = require("../utils/dailyWork");
 const { isValidDateOnly } = require("../utils/clientProjectDailyTaskReport");
+const Notification = require("../models/notification.model");
+const { ASSIGNEE_ROLES, roleLabel } = require("../utils/roles");
 
 const fail = (res, status, message) =>
   res.status(status).json({ success: false, message });
@@ -19,7 +21,7 @@ const nextDay = (date) =>
 const populate = (query) =>
   query
     .populate("clientProjectId", "clientName projectName")
-    .populate("employeeId", "name designation")
+    .populate("employeeId", "name designation role")
     .populate("trainerId", "name");
 
 const toView = (item) => {
@@ -35,9 +37,10 @@ const toView = (item) => {
     _id: item._id,
     title: item.title,
     details: item.details,
-    projectName: item.clientProjectId?.projectName || "Deleted project",
+    projectName: item.clientProjectId?.projectName || "General task",
     clientName: item.clientProjectId?.clientName || "",
     employeeName: item.employeeId?.name || "Deleted user",
+    employeeRole: roleLabel(item.employeeId?.role),
     trainerName: item.trainerId?.name || "",
     assignedDate: item.assignedDate,
     dueDate: item.dueDate,
@@ -45,6 +48,7 @@ const toView = (item) => {
     state,
     note: item.note,
     screenshotUrls: item.screenshotUrls,
+    link: item.link || "",
     completedAt: item.completedAt,
   };
 };
@@ -56,12 +60,23 @@ const getOptions = async (req, res) => {
         .select("clientName projectName")
         .sort({ projectName: 1 })
         .lean(),
-      User.find({ role: "employee", isActive: { $ne: false } })
-        .select("name designation")
-        .sort({ name: 1 })
+      User.find({
+        role: { $in: ASSIGNEE_ROLES },
+        isActive: { $ne: false },
+        _id: { $ne: req.user.userId },
+      })
+        .select("name designation role")
+        .sort({ role: 1, name: 1 })
         .lean(),
     ]);
-    return res.json({ success: true, projects, employees });
+    return res.json({
+      success: true,
+      projects,
+      employees: employees.map((user) => ({
+        ...user,
+        roleLabel: roleLabel(user.role),
+      })),
+    });
   } catch (error) {
     return serverError(res, error);
   }
@@ -71,33 +86,37 @@ const createSubtask = async (req, res) => {
   try {
     const { clientProjectId, employeeId, title, details } = req.body || {};
     if (
-      !mongoose.isValidObjectId(clientProjectId) ||
       !mongoose.isValidObjectId(employeeId) ||
+      (clientProjectId && !mongoose.isValidObjectId(clientProjectId)) ||
       !text(title)
     ) {
-      return fail(res, 400, "Project, employee and subtask are required");
+      return fail(res, 400, "Person and subtask are required");
     }
     const [project, employee] = await Promise.all([
-      ClientProject.findById(clientProjectId),
+      clientProjectId ? ClientProject.findById(clientProjectId) : null,
       User.findOne({
         _id: employeeId,
-        role: "employee",
+        role: { $in: ASSIGNEE_ROLES },
         isActive: { $ne: false },
       }),
     ]);
-    if (!project) return fail(res, 404, "Project not found");
-    if (!employee) return fail(res, 404, "Active employee not found");
+    if (clientProjectId && !project) {
+      return fail(res, 404, "Project not found");
+    }
+    if (!employee) return fail(res, 404, "Active team member not found");
 
-    // The employee has to be on the project to see it and upload work to it.
-    await ClientProjectAssignment.updateOne(
-      { clientProjectId: project._id, employeeId: employee._id },
-      { $setOnInsert: { trainerId: req.user.userId } },
-      { upsert: true },
-    );
+    // An employee has to be on the project to see it and upload work to it.
+    if (project && employee.role === "employee") {
+      await ClientProjectAssignment.updateOne(
+        { clientProjectId: project._id, employeeId: employee._id },
+        { $setOnInsert: { trainerId: req.user.userId } },
+        { upsert: true },
+      );
+    }
 
     const date = today();
     const created = await Subtask.create({
-      clientProjectId: project._id,
+      clientProjectId: project?._id || null,
       employeeId: employee._id,
       trainerId: req.user.userId,
       title: text(title),
@@ -105,6 +124,19 @@ const createSubtask = async (req, res) => {
       assignedDate: date,
       dueDate: date,
     });
+    // The subtask is saved; a failed notification must not report otherwise.
+    await Notification.create({
+      recipientId: employee._id,
+      senderId: req.user.userId,
+      clientProjectId: project?._id || null,
+      type: "subtask_assigned",
+      title: "New subtask assigned",
+      message: project
+        ? `"${created.title}" on project "${project.projectName}" has been assigned to you.`
+        : `"${created.title}" has been assigned to you.`,
+    }).catch((error) =>
+      console.error("Subtask notification failed:", error.message),
+    );
     const data = await populate(Subtask.findById(created._id)).lean();
     return res.status(201).json({ success: true, data: toView(data) });
   } catch (error) {
@@ -194,6 +226,14 @@ const completeSubtask = async (req, res) => {
     if (!files.length) {
       return fail(res, 400, "Attach at least one screenshot to complete it");
     }
+    let link = text(req.body?.link);
+    if (link) {
+      if (!/^https?:\/\//i.test(link)) link = `https://${link}`;
+      if (!URL.canParse(link) || /\s/.test(link)) {
+        return fail(res, 400, "Enter a valid website link");
+      }
+    }
+    item.link = link;
     item.screenshotUrls = await Promise.all(
       files.map((file) => uploadToCloudinary(file.buffer, "subtasks")),
     );

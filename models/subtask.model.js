@@ -6,10 +6,11 @@ const ref = (name) => ({
   required: true,
 });
 
-// A piece of work a trainer gives an employee on a client project.
+// A piece of work a trainer gives anyone on the team. The project is optional;
+// employeeId is whoever has to do it, whatever their role.
 const subtaskSchema = new mongoose.Schema(
   {
-    clientProjectId: ref("ClientProject"),
+    clientProjectId: { ...ref("ClientProject"), required: false, default: null },
     employeeId: ref("User"),
     trainerId: ref("User"),
     title: { type: String, required: true, trim: true },
@@ -22,6 +23,7 @@ const subtaskSchema = new mongoose.Schema(
     completedAt: { type: Date, default: null },
     note: { type: String, trim: true, default: "" },
     screenshotUrls: { type: [String], default: [] },
+    link: { type: String, trim: true, default: "" },
   },
   { timestamps: true },
 );

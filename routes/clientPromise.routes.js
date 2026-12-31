@@ -29,9 +29,9 @@ router.use((req, res, next) =>
 const holders = authorizeRoles("admin", "trainer", "employee", "meeting_coordinator");
 const assigners = authorizeRoles("admin", "trainer", "meeting_coordinator");
 
-// Own notifications, for every role that can hold or hand out a promise.
-router.get("/notifications", holders, getMyNotifications);
-router.patch("/notifications/:notificationId/read", holders, markNotificationAsRead);
+// Own notifications, for every signed-in role.
+router.get("/notifications", getMyNotifications);
+router.patch("/notifications/:notificationId/read", markNotificationAsRead);
 router.get("/", holders, listPromises);
 router.get("/assignees", assigners, listAssignees);
 router.get("/clients", assigners, listClients);

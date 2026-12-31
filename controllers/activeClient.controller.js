@@ -1,3 +1,4 @@
+const { hasScreenshot } = require("../utils/roles");
 const ActiveClient = require("../models/activeClient.model");
 const ClientProject = require("../models/clientProject.model");
 const Task = require("../models/task.model");
@@ -588,12 +589,13 @@ const submitDailyResponsibility = async (req, res) => {
       });
     }
 
-    let screenshotUrl = "";
-    if (req.file) {
-      screenshotUrl = await uploadToCloudinary(req.file.buffer);
-    } else if (req.body.screenshot) {
-      screenshotUrl = req.body.screenshot;
+    if (!hasScreenshot(req.file ? [req.file] : [])) {
+      return res.status(400).json({
+        success: false,
+        message: "Attach a screenshot to submit this responsibility",
+      });
     }
+    const screenshotUrl = await uploadToCloudinary(req.file.buffer);
 
     const daysString = targetTask.days.join(", ");
 

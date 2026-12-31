@@ -57,6 +57,8 @@ app.use("/api/bsc", bscRoutes);
 app.use("/api/daily-work", require("./routes/dailyWork.routes"));
 app.use("/api/subtasks", require("./routes/subtask.routes"));
 app.use("/api/project-updates", require("./routes/projectUpdate.routes"));
+app.use("/api/salary-slips", require("./routes/salarySlip.routes"));
+app.use("/api/offer-letters", require("./routes/offerLetter.routes"));
 
 app.get("/", (req, res) => {
   res.json({
